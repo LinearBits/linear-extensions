@@ -57,14 +57,32 @@ export function useCaptureLink(onError: (message: string) => void) {
 
   useEffect(() => {
     let disposed = false;
-    let retry = 0;
+    let retry: number | undefined;
+    const scheduleReconnect = () => {
+      if (disposed || retry !== undefined) return;
+      retry = window.setTimeout(() => {
+        retry = undefined;
+        connect();
+      }, 250);
+    };
+    const markDisconnected = (connection: ChromePort) => {
+      if (port.current !== connection) return;
+      port.current = null;
+      if (disposed) return;
+      setState((current) => ({ ...current, connected: false }));
+      scheduleReconnect();
+    };
     const connect = () => {
-      const next = chrome.runtime.connect({ name: 'capture-dock' });
+      let next: ChromePort;
+      try {
+        next = chrome.runtime.connect({ name: 'capture-dock' });
+      } catch {
+        scheduleReconnect();
+        return;
+      }
       port.current = next;
-      for (const command of pending.current.splice(0))
-        next.postMessage({ type: 'command', command });
-      if (Object.keys(facts.current).length) next.postMessage({ type: 'facts', ...facts.current });
       next.onMessage.addListener((message) => {
+        if (port.current !== next) return;
         if (isStateMessage(message)) {
           setState({
             connected: true,
@@ -81,12 +99,18 @@ export function useCaptureLink(onError: (message: string) => void) {
       });
       next.onDisconnect.addListener(() => {
         void chrome.runtime.lastError;
-        if (port.current === next) port.current = null;
-        if (disposed) return;
-        // The service worker restarts after idling; reconnect and resync.
-        setState((current) => ({ ...current, connected: false }));
-        retry = window.setTimeout(connect, 250);
+        markDisconnected(next);
       });
+      try {
+        while (pending.current.length) {
+          next.postMessage({ type: 'command', command: pending.current[0] });
+          pending.current.shift();
+        }
+        if (Object.keys(facts.current).length) next.postMessage({ type: 'facts', ...facts.current });
+      } catch {
+        markDisconnected(next);
+        next.disconnect();
+      }
     };
     connect();
     // MV3 workers idle out after ~30 s without events; a light ping keeps the link warm.
@@ -101,8 +125,9 @@ export function useCaptureLink(onError: (message: string) => void) {
       disposed = true;
       window.clearTimeout(retry);
       window.clearInterval(heartbeat);
-      port.current?.disconnect();
+      const connection = port.current;
       port.current = null;
+      connection?.disconnect();
     };
   }, []);
 
