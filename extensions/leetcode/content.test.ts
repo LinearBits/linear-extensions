@@ -21,10 +21,15 @@ it('keeps keyboard focus inside the open drawer and contains Escape', () => {
   const shadow = document.getElementById('linearbits-extension-host')?.shadowRoot;
   if (!shadow) throw new Error('Expected the extension drawer');
   const trigger = shadow.querySelector<HTMLButtonElement>('#lb-open-btn')!;
+  const drawer = shadow.querySelector<HTMLDivElement>('#lb-drawer')!;
+  expect(drawer.hasAttribute('inert')).toBe(true);
+  expect(trigger.getAttribute('aria-expanded')).toBe('false');
   trigger.click();
   const close = shadow.querySelector<HTMLButtonElement>('#lb-close-btn')!;
   const room = shadow.querySelector<HTMLAnchorElement>('.lb-cta-btn')!;
   expect(shadow.activeElement).toBe(close);
+  expect(drawer.hasAttribute('inert')).toBe(false);
+  expect(trigger.getAttribute('aria-expanded')).toBe('true');
 
   const backward = new KeyboardEvent('keydown', {
     key: 'Tab',
@@ -55,6 +60,8 @@ it('keeps keyboard focus inside the open drawer and contains Escape', () => {
   });
   close.dispatchEvent(escape);
   expect(escape.defaultPrevented).toBe(true);
-  expect(shadow.activeElement).toBe(shadow.querySelector('#lb-open-btn'));
+  expect(shadow.activeElement).toBe(trigger);
+  expect(drawer.hasAttribute('inert')).toBe(true);
+  expect(trigger.getAttribute('aria-expanded')).toBe('false');
   expect(onPageKeydown).not.toHaveBeenCalled();
 });

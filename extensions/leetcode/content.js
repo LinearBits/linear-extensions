@@ -4,15 +4,6 @@
 
   const { extractLeetCodeSlug, matchPatternRoom } = globalThis.LinearBitsRoomCatalog;
 
-  function escapeHtml(str) {
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  }
-
   function getProblemSlug() {
     return extractLeetCodeSlug(window.location.pathname);
   }
@@ -23,9 +14,17 @@
 
   let keydownBound = false;
 
-  function closeDrawer() {
-    isDrawerOpen = false;
-    renderUI('lb-open-btn');
+  function setDrawerOpen(open, restoreFocus = false) {
+    isDrawerOpen = open;
+    const trigger = shadowRoot.getElementById('lb-open-btn');
+    const close = shadowRoot.getElementById('lb-close-btn');
+    const drawer = shadowRoot.getElementById('lb-drawer');
+    const backdrop = shadowRoot.getElementById('lb-backdrop');
+    trigger.setAttribute('aria-expanded', String(open));
+    drawer.classList.toggle('is-open', open);
+    backdrop.classList.toggle('is-open', open);
+    drawer.toggleAttribute('inert', !open);
+    if (restoreFocus) (open ? close : trigger).focus();
   }
 
   function onDrawerKeydown(event) {
@@ -33,7 +32,7 @@
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
-      closeDrawer();
+      setDrawerOpen(false, true);
       return;
     }
     if (event.key !== 'Tab') return;
@@ -59,7 +58,8 @@
     document.body.appendChild(hostEl);
 
     shadowRoot = hostEl.attachShadow({ mode: 'open' });
-    renderUI();
+    mountOverlay();
+    updateRoom(getProblemSlug());
 
     if (!keydownBound) {
       keydownBound = true;
@@ -67,10 +67,7 @@
     }
   }
 
-  function renderUI(focusId) {
-    const slug = getProblemSlug();
-    const data = matchPatternRoom(slug);
-
+  function mountOverlay() {
     shadowRoot.innerHTML = `
       <style>
         :host {
@@ -259,14 +256,14 @@
         }
       </style>
 
-      <button type="button" class="lb-trigger" id="lb-open-btn" aria-label="Open LinearBits Memory Room">
+      <button type="button" class="lb-trigger" id="lb-open-btn" aria-label="Open LinearBits Memory Room" aria-controls="lb-drawer" aria-expanded="false">
         <span>🏛️</span>
         <span>LinearBits Room</span>
       </button>
 
-      <div class="lb-drawer-backdrop ${isDrawerOpen ? 'is-open' : ''}" id="lb-backdrop"></div>
+      <div class="lb-drawer-backdrop" id="lb-backdrop"></div>
 
-      <div class="lb-drawer ${isDrawerOpen ? 'is-open' : ''}" id="lb-drawer" role="dialog" aria-modal="true" aria-label="LinearBits Spatial Memory Room">
+      <div class="lb-drawer" id="lb-drawer" role="dialog" aria-modal="true" aria-label="LinearBits Spatial Memory Room" inert>
         <div class="lb-drawer-header">
           <div class="lb-brand">
             <span>LinearBits</span>
@@ -278,21 +275,21 @@
         <div class="lb-drawer-body">
           <div>
             <div class="lb-section-title">Spatial Pattern</div>
-            <h2 class="lb-room-title">${escapeHtml(data.roomTitle)}</h2>
-            <div class="lb-meta">Guide: ${escapeHtml(data.character)} · ${escapeHtml(data.district)}</div>
+            <h2 class="lb-room-title" id="lb-room-title"></h2>
+            <div class="lb-meta" id="lb-room-guide"></div>
           </div>
 
           <div class="lb-card">
             <div class="lb-section-title">Spatial Anchor Landmark</div>
-            <p class="lb-cue">${escapeHtml(data.spatialCue)}</p>
+            <p class="lb-cue" id="lb-room-cue"></p>
           </div>
 
           <div class="lb-card">
             <div class="lb-section-title">Core Invariant Rule</div>
-            <div class="lb-invariant-code">${escapeHtml(data.invariant)}</div>
+            <div class="lb-invariant-code" id="lb-room-invariant"></div>
           </div>
 
-          <a href="${escapeHtml(data.roomUrl)}" target="_blank" rel="noopener noreferrer" class="lb-cta-btn">
+          <a id="lb-room-link" target="_blank" rel="noopener noreferrer" class="lb-cta-btn">
             Walk this Room in 3D (3 min) →
           </a>
 
@@ -303,13 +300,18 @@
       </div>
     `;
 
-    shadowRoot.getElementById('lb-open-btn').onclick = () => {
-      isDrawerOpen = true;
-      renderUI('lb-close-btn');
-    };
-    shadowRoot.getElementById('lb-close-btn').onclick = closeDrawer;
-    shadowRoot.getElementById('lb-backdrop').onclick = closeDrawer;
-    if (focusId) shadowRoot.getElementById(focusId).focus();
+    shadowRoot.getElementById('lb-open-btn').onclick = () => setDrawerOpen(true, true);
+    shadowRoot.getElementById('lb-close-btn').onclick = () => setDrawerOpen(false, true);
+    shadowRoot.getElementById('lb-backdrop').onclick = () => setDrawerOpen(false, true);
+  }
+
+  function updateRoom(slug) {
+    const { roomTitle, character, district, spatialCue, invariant, roomUrl } = matchPatternRoom(slug);
+    shadowRoot.getElementById('lb-room-title').textContent = roomTitle;
+    shadowRoot.getElementById('lb-room-guide').textContent = `Guide: ${character} · ${district}`;
+    shadowRoot.getElementById('lb-room-cue').textContent = spatialCue;
+    shadowRoot.getElementById('lb-room-invariant').textContent = invariant;
+    shadowRoot.getElementById('lb-room-link').href = roomUrl;
   }
 
   let lastHref = window.location.href;
@@ -350,10 +352,9 @@
     const slug = getProblemSlug();
     if (slug === lastSlug) return;
     lastSlug = slug;
-    const focused = shadowRoot.activeElement;
     hostEl.style.display = slug ? '' : 'none';
-    if (!slug) isDrawerOpen = false;
-    renderUI(slug && focused ? focused.id || 'lb-close-btn' : undefined);
+    if (!slug) setDrawerOpen(false);
+    updateRoom(slug);
   }
 
   function scheduleSyncOverlay() {

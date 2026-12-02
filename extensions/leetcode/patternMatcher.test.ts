@@ -130,7 +130,7 @@ describe('LeetCode Extension manifest and room links', () => {
     const documentListeners = new Map<string, number>();
     let innerHtmlWrites = 0;
 
-    const createMockButton = () => ({ onclick: null as null | (() => void), focus: () => {} });
+    const elements = new Map<string, { textContent: string }>();
     const shadow = {
       activeElement: null,
       _html: '',
@@ -141,7 +141,10 @@ describe('LeetCode Extension manifest and room links', () => {
         this._html = val;
         innerHtmlWrites += 1;
       },
-      getElementById: () => createMockButton(),
+      getElementById(id: string) {
+        if (!elements.has(id)) elements.set(id, { textContent: '' });
+        return elements.get(id);
+      },
     };
     const host = {
       id: '',
@@ -202,6 +205,7 @@ describe('LeetCode Extension manifest and room links', () => {
     runInNewContext(contentJs, sandbox);
 
     expect(innerHtmlWrites).toBe(1);
+    expect(elements.get('lb-room-title')?.textContent).toBe('Two Pointers Hall');
     expect(documentListeners.get('keydown')).toBe(1);
     expect(observerCallback).not.toBeNull();
 
@@ -210,15 +214,16 @@ describe('LeetCode Extension manifest and room links', () => {
     expect(rafCalls).toBe(0);
     expect(innerHtmlWrites).toBe(1);
 
-    // Navigating to a new problem coalesces bursty mutations into one animation frame and renders once.
-    windowObj.location.pathname = '/problems/valid-palindrome/description/';
-    windowObj.location.href = 'https://leetcode.com/problems/valid-palindrome/description/';
+    // Navigating to another pattern coalesces bursty mutations into one animation frame.
+    windowObj.location.pathname = '/problems/daily-temperatures/description/';
+    windowObj.location.href = 'https://leetcode.com/problems/daily-temperatures/description/';
     for (let i = 0; i < 10; i += 1) observerCallback!();
     expect(rafCalls).toBe(1);
 
     const frame = queuedFrames.shift()!;
     if (!canceledFrames.has(frame.id)) frame.fn();
-    expect(innerHtmlWrites).toBe(2);
+    expect(innerHtmlWrites).toBe(1);
+    expect(elements.get('lb-room-title')?.textContent).toBe('The Foundry of Ordered Staves');
     expect(documentListeners.get('keydown')).toBe(1);
   });
 });
