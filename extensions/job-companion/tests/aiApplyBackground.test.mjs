@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -140,52 +142,39 @@ test('background exposes AI Apply state and toggling only to extension pages, ga
   assert.equal(off.enabled, false);
 });
 
-test('the service-worker bundle concatenates the AI Apply modules without name collisions', async () => {
-  const build = await readFile(path.join(root, 'scripts/build.mjs'), 'utf8');
-  const order = ['stripModuleSyntax(fill)', 'stripModuleSyntax(extract)', 'stripModuleSyntax(aiApplyPage)', 'stripModuleSyntax(aiApplyHelpers)', 'stripModuleSyntax(aiApply)', 'stripModuleSyntax(backgroundHelpers)', 'stripModuleSyntax(backgroundOutbox)', 'stripModuleSyntax(backgroundTracking)', 'stripModuleSyntax(backgroundFeatures)', 'stripModuleSyntax(backgroundSurfaces)', 'stripModuleSyntax(background)'];
-  const positions = order.map((entry) => build.indexOf(entry));
-  assert.ok(positions.every((position) => position >= 0), 'build.mjs bundles every module');
-  assert.deepEqual([...positions].sort((a, b) => a - b), positions, 'modules are bundled in dependency order');
-
-  // Same transform as scripts/build.mjs.
-  const strip = (source) => source.replace(/^import\s+[^;]+;\s*$/gm, '').replace(/^export\s+/gm, '');
-  const sources = await Promise.all(
-    [
-      'fill.js',
-      'extract.js',
-      'ai-apply-page.js',
-      'ai-apply-helpers.js',
-      'ai-apply.js',
-      'background-helpers.js',
-      'background-outbox.js',
-      'background-tracking.js',
-      'background-features.js',
-      'background-surfaces.js',
-      'background.js',
-    ].map((file) =>
-      readFile(path.join(root, file), 'utf8'),
-    ),
-  );
-  const bundle = sources.map(strip).join('\n');
-  assert.doesNotMatch(bundle, /^\s*(import|export)\s/m);
-  const mock = chromeMock();
-  const context = vm.createContext({
-    chrome: mock.chrome,
-    console,
-    URL,
-    AbortSignal,
-    TextEncoder,
-    btoa,
-    crypto: globalThis.crypto,
-    fetch: async () => new Response('{}'),
-    setTimeout,
-    clearTimeout,
-    setInterval,
-    clearInterval,
-  });
-  new vm.Script(bundle, { filename: 'background.bundle.js' }).runInContext(context);
-  assert.ok(mock.listeners.message && mock.listeners.alarm && mock.listeners['tab-created']);
-  assert.equal(typeof context.aiApplyPageAction, 'function');
+test('the built service worker loads the AI Apply modules without name collisions', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'job-companion-worker-'));
+  try {
+    const output = path.join(directory, 'dist');
+    execFileSync(process.execPath, ['scripts/build.mjs', '--out-dir', output], {
+      cwd: root,
+      stdio: 'pipe',
+    });
+    const bundle = await readFile(path.join(output, 'chrome/background.bundle.js'), 'utf8');
+    assert.doesNotMatch(bundle, /^\s*(import|export)\s/m);
+    const mock = chromeMock();
+    const context = vm.createContext({
+      chrome: mock.chrome,
+      console,
+      URL,
+      AbortSignal,
+      TextEncoder,
+      btoa,
+      crypto: globalThis.crypto,
+      fetch: async () => new Response('{}'),
+      setTimeout,
+      clearTimeout,
+      setInterval,
+      clearInterval,
+    });
+    new vm.Script(bundle, { filename: 'background.bundle.js' }).runInContext(context);
+    assert.ok(mock.listeners.message && mock.listeners.alarm && mock.listeners['tab-created']);
+    assert.equal(typeof context.aiApplyPageAction, 'function');
+    const manifest = JSON.parse(await readFile(path.join(output, 'chrome/manifest.json'), 'utf8'));
+    assert.deepEqual(manifest.background, { service_worker: 'background.bundle.js' });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });
 
 test('bridge:focusRunTab activates a saved blocker tab and window when available', async (t) => {
