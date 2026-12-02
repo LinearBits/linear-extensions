@@ -1,0 +1,55 @@
+{
+  "name": "@linearbits/recording-tools",
+  "version": "1.0.0",
+  "author": "Ahmed Abdelmaaboud",
+  "license": "AGPL-3.0-or-later",
+  "description": "Shared React recording overlay and remote control protocol for LinearBits Creators and LinearBits Web.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LinearBits/linear-extensions.git",
+    "directory": "packages/recording-tools"
+  },
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./remote": {
+      "types": "./dist/useRecordingToolsRemote.d.ts",
+      "import": "./dist/useRecordingToolsRemote.js"
+    },
+    "./recordingTools.css": "./dist/recordingTools.css"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && node scripts/add-import-extensions.mjs dist && node -e \"import('node:fs').then(fs => fs.copyFileSync('src/recordingTools.css', 'dist/recordingTools.css'))\"",
+    "prepack": "npm run build"
+  },
+  "peerDependencies": {
+    "lucide-react": "^0.456.0",
+    "react": "^18.3.1 || ^19.0.0",
+    "react-dom": "^18.3.1 || ^19.0.0"
+  },
+  "devDependencies": {
+    "@testing-library/react": "^16.3.3",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "happy-dom": "20.14.5",
+    "lucide-react": "^0.456.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^5.6.3",
+    "vitest": "^4.1.11"
+  }
+}

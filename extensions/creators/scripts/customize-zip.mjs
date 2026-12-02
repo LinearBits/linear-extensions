@@ -1,0 +1,68 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import AdmZip from 'adm-zip';
+
+export const DEFAULT_PACKAGED_ZIP = fileURLToPath(
+  new URL('../dist/linearbits-capture-extension.zip', import.meta.url),
+);
+
+export function resolveConfiguredOrigins(rawOrigins, publicOrigin, referenceOrigin) {
+  const trimmedPublic = publicOrigin?.trim();
+  const configured =
+    rawOrigins?.trim() ||
+    (trimmedPublic && new URL(trimmedPublic).origin !== referenceOrigin ? trimmedPublic : '');
+  if (!configured) return null;
+
+  const entries = configured === 'none' ? [] : configured.split(',');
+  const trustedOrigins = entries.map((entry) => {
+    const url = URL.parse(entry.trim());
+    if (
+      !url ||
+      url.username ||
+      url.password ||
+      url.href !== `${url.origin}/` ||
+      !(
+        url.protocol === 'https:' ||
+        (url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
+      )
+    ) {
+      throw new Error('CAPTURE_TRUSTED_ORIGINS accepts exact HTTPS or loopback HTTP origins.');
+    }
+    return url.origin;
+  });
+  return [...new Set(trustedOrigins)];
+}
+
+export function renderCaptureOriginsScript(trustedOrigins) {
+  return `globalThis.__captureTrustedOrigins = Object.freeze(${JSON.stringify(trustedOrigins)});\nglobalThis.__captureTrustLoopback = false;\n`;
+}
+
+export async function customizeCreatorsZip({
+  sourceZip = DEFAULT_PACKAGED_ZIP,
+  outputPath,
+  trustedOrigins: rawOrigins,
+  publicAppUrl,
+}) {
+  const zip = new AdmZip(await readFile(resolve(sourceZip)));
+  const manifestEntry = zip.getEntry('manifest.json');
+  if (!manifestEntry) {
+    throw new Error('Packaged extension archive is missing manifest.json.');
+  }
+  const manifest = JSON.parse(manifestEntry.getData().toString('utf8'));
+  const referenceOrigin = new URL(manifest.homepage_url).origin;
+  const trustedOrigins = resolveConfiguredOrigins(rawOrigins, publicAppUrl, referenceOrigin);
+  const publicOrigin = publicAppUrl?.trim();
+  if (publicOrigin) {
+    manifest.homepage_url = new URL('/capture-extension.html', publicOrigin).href;
+    zip.updateFile('manifest.json', Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`));
+  }
+  if (trustedOrigins !== null) {
+    zip.updateFile('capture-origins.js', Buffer.from(renderCaptureOriginsScript(trustedOrigins)));
+  }
+
+  const target = resolve(outputPath);
+  await mkdir(dirname(target), { recursive: true });
+  await writeFile(target, zip.toBuffer());
+  return { outputPath: target, trustedOrigins, homepageUrl: manifest.homepage_url };
+}

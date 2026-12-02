@@ -1,0 +1,30 @@
+{
+  "name": "linear-extensions",
+  "private": true,
+  "version": "1.0.0",
+  "author": "Ahmed Abdelmaaboud",
+  "license": "AGPL-3.0-or-later",
+  "description": "Open-source browser extensions and shared recording overlay for LinearBits.",
+  "homepage": "https://github.com/LinearBits/linear-extensions#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LinearBits/linear-extensions.git"
+  },
+  "bugs": {
+    "url": "https://github.com/LinearBits/linear-extensions/issues"
+  },
+  "workspaces": [
+    "packages/*",
+    "extensions/*"
+  ],
+  "engines": {
+    "node": "24.19.0"
+  },
+  "scripts": {
+    "build": "npm run build -w @linearbits/recording-tools && npm run build -w @linearbits/extension-creators && npm run build -w @linearbits/extension-job-companion",
+    "typecheck": "npm run build -w @linearbits/recording-tools && npm run typecheck -w @linearbits/recording-tools && npm run typecheck -w @linearbits/extension-creators && npm run typecheck -w @linearbits/extension-leetcode",
+    "test": "npm run test -w @linearbits/recording-tools && npm run test -w @linearbits/extension-creators && npm run test -w @linearbits/extension-job-companion && npm run test -w @linearbits/extension-leetcode",
+    "package": "npm run package -w @linearbits/extension-creators && npm run package -w @linearbits/extension-job-companion && npm run pack -w @linearbits/extension-leetcode",
+    "pack:tarballs": "node scripts/pack-tarballs.mjs"
+  }
+}

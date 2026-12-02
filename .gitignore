@@ -1,0 +1,12 @@
+node_modules/
+dist/
+release/
+artifacts/
+extensions/creators/public/icons/
+coverage/
+*.tgz
+*.zip
+.DS_Store
+*.tsbuildinfo
+.local/
+.tmp/
