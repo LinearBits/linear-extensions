@@ -75,7 +75,7 @@ describe('LeetCode Extension manifest and room links', () => {
     // LeetCode opens a problem from its list with pushState, which never injects a
     // content script; matching only /problems/* left the drawer missing until a reload.
     const [script] = manifest.content_scripts;
-    expect(script.js).toEqual(['roomCatalog.js', 'content.js']);
+    expect(script.js).toEqual(['roomCatalog.js', 'roomOverlay.js', 'content.js']);
     expect(script.matches).toContain('*://leetcode.com/*');
     expect(script.matches.every((match: string) => !match.includes('/problems/'))).toBe(true);
   });
@@ -108,7 +108,8 @@ describe('LeetCode Extension manifest and room links', () => {
         env: { ...process.env, LEETCODE_LEARN_ORIGIN: origin, LEETCODE_PACKAGE_OUT: archive },
       });
       const packed = (file: string) => execFileSync('unzip', ['-p', archive, file], { encoding: 'utf8' });
-      expect(JSON.parse(packed('manifest.json')).content_scripts[0].js).toEqual(['roomCatalog.js', 'content.js']);
+      expect(JSON.parse(packed('manifest.json')).content_scripts[0].js).toEqual(['roomCatalog.js', 'roomOverlay.js', 'content.js']);
+      expect(packed('roomOverlay.js')).toBe(read('./roomOverlay.js'));
       const sandbox = { URLSearchParams, LinearBitsRoomCatalog: {} as { matchPatternRoom: typeof matchPatternRoom } };
       runInNewContext(packed('roomCatalog.js'), sandbox);
       expect(sandbox.LinearBitsRoomCatalog.matchPatternRoom('two-sum').roomUrl).toBe(
@@ -121,6 +122,7 @@ describe('LeetCode Extension manifest and room links', () => {
 
   it('coalesces MutationObserver traffic and skips unrelated DOM mutations', () => {
     const contentJs = readFileSync(new URL('./content.js', import.meta.url), 'utf8');
+    const overlayJs = readFileSync(new URL('./roomOverlay.js', import.meta.url), 'utf8');
     const catalogJs = readFileSync(new URL('./roomCatalog.js', import.meta.url), 'utf8');
 
     let observerCallback: (() => void) | null = null;
@@ -202,6 +204,7 @@ describe('LeetCode Extension manifest and room links', () => {
     sandbox.globalThis = sandbox;
 
     runInNewContext(catalogJs, sandbox);
+    runInNewContext(overlayJs, sandbox);
     runInNewContext(contentJs, sandbox);
 
     expect(innerHtmlWrites).toBe(1);

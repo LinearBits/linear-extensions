@@ -12,5 +12,6 @@ npm run pack
 
 - `npm run pack` writes `extension-leetcode.zip` (override path with `LEETCODE_PACKAGE_OUT` and destination origin with `LEETCODE_LEARN_ORIGIN`).
 - Update [`roomCatalog.js`](roomCatalog.js) to edit shipped problem-to-room mappings.
+- [`roomOverlay.js`](roomOverlay.js) owns the reusable drawer view and keyboard focus; [`content.js`](content.js) mounts it and synchronizes LeetCode navigation without remounting the view.
 
 See [CHROMEWEBSTORE.md](CHROMEWEBSTORE.md) for store listing metadata and privacy disclosures.

@@ -3,6 +3,44 @@
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { expect, it, vi } from 'vitest';
+import { matchPatternRoom, type PatternRoomInfo } from './patternMatcher';
+
+const readScript = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
+
+it('keeps drawer state and room rendering isolated between mounted views', () => {
+  const mount = runInNewContext(
+    `${readScript('roomOverlay.js')}\nLinearBitsRoomOverlay.mountRoomOverlay;`,
+  ) as (root: ShadowRoot) => {
+    setOpen: (open: boolean) => void;
+    handleKeydown: (event: KeyboardEvent) => void;
+    updateRoom: (room: PatternRoomInfo) => void;
+  };
+  const views = Array.from({ length: 2 }, () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = host.attachShadow({ mode: 'open' });
+    return { host, root, view: mount(root) };
+  });
+  try {
+    const [first, second] = views;
+    first.view.updateRoom({ ...matchPatternRoom('two-sum'), roomTitle: '<img src=x onerror=alert(1)>' });
+    second.view.updateRoom(matchPatternRoom('daily-temperatures'));
+    first.view.setOpen(true);
+    expect(first.root.querySelector('#lb-room-title')?.textContent).toBe('<img src=x onerror=alert(1)>');
+    expect(first.root.querySelector('#lb-room-title img')).toBeNull();
+    expect(second.root.querySelector('#lb-room-title')?.textContent).toBe('The Foundry of Ordered Staves');
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    second.view.handleKeydown(escape);
+    expect(escape.defaultPrevented).toBe(false);
+    expect(first.root.querySelector('#lb-drawer')?.hasAttribute('inert')).toBe(false);
+    first.view.handleKeydown(escape);
+    expect(escape.defaultPrevented).toBe(true);
+    expect(first.root.querySelector('#lb-drawer')?.hasAttribute('inert')).toBe(true);
+    expect(second.root.querySelector('#lb-drawer')?.hasAttribute('inert')).toBe(true);
+  } finally {
+    views.forEach(({ host }) => host.remove());
+  }
+});
 
 it('keeps keyboard focus inside the open drawer and contains Escape', () => {
   const document = window.document.implementation.createHTMLDocument();
@@ -13,8 +51,8 @@ it('keeps keyboard focus inside the open drawer and contains Escape', () => {
     addEventListener: vi.fn(),
   };
   const realm = { document, window: page, URLSearchParams, MutationObserver };
-  for (const script of ['roomCatalog.js', 'content.js']) {
-    runInNewContext(readFileSync(new URL(script, import.meta.url), 'utf8'), realm);
+  for (const script of ['roomCatalog.js', 'roomOverlay.js', 'content.js']) {
+    runInNewContext(readScript(script), realm);
   }
   document.dispatchEvent(new Event('DOMContentLoaded'));
 
