@@ -1,47 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import {
-  AlignCenter,
-  Bookmark,
-  Check,
-  Contrast,
-  Download,
-  Edit3,
-  EyeOff,
-  Flag,
-  History,
-  Keyboard,
-  Layers,
-  ListTree,
-  Mic,
-  Minus,
-  MoreHorizontal,
-  Pause,
-  PictureInPicture2,
-  Play,
-  Plus,
-  Redo2,
-  Repeat,
-  RotateCcw,
-  Scan,
-  Search,
-  Sliders,
-  Sparkles,
-  Square,
-  Star,
-  Undo2,
-  Wand2,
-  X,
-} from 'lucide-react';
+import { Bookmark, ListTree, Sliders, Sparkles } from 'lucide-react';
 import {
   HIGHLIGHT_COLORS,
-  HIGHLIGHT_COLOR_NAMES,
   recordingShortcutCommand,
   shortcutKeyFromEvent,
   useRecordingToolsRemote,
 } from '@linearbits/recording-tools';
 import {
-  acceptRedlineInTranscript,
   addRedlineToTranscriptLine,
   extractScriptRedlineAuditItems,
   formatRedlineToken,
@@ -50,10 +16,8 @@ import {
   formatTranscriptAsVtt,
   formatTranscriptForCopy,
   formatYouTubeChapters,
-  parseLineRedlineSpans,
   parseTranscriptLines,
   resolveRedlineText,
-  revertRedlineInTranscript,
   updateRedlineInTranscript,
   updateTranscriptLineText,
 } from './promptTranscript';
@@ -73,30 +37,27 @@ import {
 import { useGamepadClicker } from './useGamepadClicker';
 import { useStudioScreenRecorder } from './useStudioScreenRecorder';
 import {
-  COLUMN_WIDTH,
-  FILLER_WORDS,
   FONT_FAMILY_MAP,
   FONT_WEIGHT_MAP,
   LETTER_SPACING_MAP,
   PIP_PRESET_SIZES,
   POP_OUT_SIZE,
   RECORDING_TOOLS,
-  SHORTCUTS,
-  TOOL_ICONS,
   clock,
   confirmInWindow,
   isEditableTarget,
-  isNumberOrComplexityToken,
   playSyncBeep,
   progressKey,
   readProgress,
   speechRecognitionCtor,
-  splitBionicWord,
   writeProgress,
   type SettingsDeckTab,
 } from './teleprompterModalHelpers';
 import { TeleprompterReviewDrawers } from './TeleprompterReviewDrawers';
 import { TeleprompterStudioDeck } from './TeleprompterStudioDeck';
+import { TeleprompterHeaderBar } from './TeleprompterHeaderBar';
+import { TeleprompterViewport } from './TeleprompterViewport';
+import { useTeleprompterVoiceFollow } from './useTeleprompterVoiceFollow';
 import './teleprompter.css';
 
 export interface TeleprompterModalProps {
@@ -1195,143 +1156,21 @@ export function TeleprompterModal({
     };
   }, [isPlaying]);
 
-  // Web Speech API live voice-tracking engine + filler word detector
-  useEffect(() => {
-    const shouldListen =
-      voiceActive || (isPlaying && settings.mode === 'Voice Follow (Web Speech)');
-    if (!shouldListen || typeof window === 'undefined') return;
-
-    const SpeechRec = speechRecognitionCtor();
-    if (!SpeechRec) {
-      setVoiceStatus('Web Speech API unavailable — using Auto WPM');
-      return;
-    }
-
-    const recognition = new SpeechRec() as {
-      continuous: boolean;
-      interimResults: boolean;
-      lang: string;
-      onstart: (() => void) | null;
-      onresult:
-        | ((ev: {
-            resultIndex: number;
-            results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal?: boolean }>;
-          }) => void)
-        | null;
-      onerror: ((ev: { error?: string }) => void) | null;
-      onend: (() => void) | null;
-      start: () => void;
-      stop: () => void;
-    };
-    const toWords = (text: string) =>
-      text
-        .toLowerCase()
-        .replace(/[^\w\s]/g, '')
-        .split(/\s+/)
-        .filter(Boolean);
-    let disposed = false;
-    let blocked = false;
-    let restarts = 0;
-    let startedAt = 0;
-    let restartTimer: number | null = null;
-    // Interim results repeat on every event, so only final ones are tallied, each once.
-    const talliedFinals = new Set<number>();
-    const listen = () => {
-      talliedFinals.clear();
-      startedAt = Date.now();
-      try {
-        recognition.start();
-      } catch {
-        // Ignore start race
-      }
-    };
-    recognition.continuous = true;
-    recognition.interimResults = true;
-    recognition.lang = 'en-US';
-    recognition.onstart = () => setVoiceStatus('Listening to voice...');
-    recognition.onresult = (event) => {
-      restarts = 0;
-      let spoken = '';
-      const finalWords: string[] = [];
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        const result = event.results[i];
-        const text = result?.[0]?.transcript || '';
-        spoken += text;
-        if (result?.isFinal && !talliedFinals.has(i)) {
-          talliedFinals.add(i);
-          finalWords.push(...toWords(text));
-        }
-      }
-      if (settings.fillerDetector) {
-        const fillersHit = finalWords.filter((w) => FILLER_WORDS.has(w)).length;
-        if (fillersHit > 0) setFillerCount((c) => c + fillersHit);
-      }
-      if (finalWords.length > 0) setSpokenWordTally((c) => c + finalWords.length);
-
-      const rawWords = toWords(spoken);
-      const tokens = rawWords.filter((w) => w.length > 2);
-      if (tokens.length === 0) return;
-
-      // Match spoken tokens against current and next 4 visible speech lines
-      const curPos = Math.max(
-        0,
-        visibleLines.findIndex((l) => l.index === activeLineIdxRef.current),
-      );
-      const windowSlice = visibleLines.slice(curPos, curPos + 5);
-      for (const candidate of windowSlice) {
-        const lineWords = resolveRedlineText(
-          candidate.text,
-          redlineMode === 'original' ? 'original' : 'replacement',
-        )
-          .toLowerCase()
-          .replace(/[^\w\s]/g, '')
-          .split(/\s+/)
-          .filter(Boolean);
-        let matchHits = 0;
-        let lastMatchedWordIdx = 0;
-        for (const t of tokens.slice(-6)) {
-          const foundIdx = lineWords.findIndex((lw) => lw === t || lw.startsWith(t));
-          if (foundIdx !== -1) {
-            matchHits += 1;
-            lastMatchedWordIdx = Math.max(lastMatchedWordIdx, foundIdx);
-          }
-        }
-        if (matchHits >= 2) {
-          activeLineIdxRef.current = candidate.index;
-          activeWordIdxRef.current = lastMatchedWordIdx;
-          setActiveLineIdx(candidate.index);
-          setActiveWordIdx(lastMatchedWordIdx);
-          break;
-        }
-      }
-    };
-    recognition.onerror = (event) => {
-      if (event?.error === 'not-allowed' || event?.error === 'service-not-allowed') blocked = true;
-      setVoiceStatus('Mic paused');
-    };
-    // Chrome ends continuous recognition after silence or a network blip; keep following.
-    recognition.onend = () => {
-      if (disposed) return;
-      if (Date.now() - startedAt > 10_000) restarts = 0;
-      if (blocked || restarts >= 5) {
-        setVoiceStatus('Mic paused');
-        return;
-      }
-      restarts += 1;
-      restartTimer = window.setTimeout(listen, Math.min(4000, 250 * 2 ** (restarts - 1)));
-    };
-
-    listen();
-    return () => {
-      disposed = true;
-      if (restartTimer !== null) window.clearTimeout(restartTimer);
-      try {
-        recognition.stop();
-      } catch {
-        // Ignore stop race
-      }
-    };
-  }, [voiceActive, isPlaying, redlineMode, settings.fillerDetector, settings.mode, visibleLines]);
+  useTeleprompterVoiceFollow({
+    voiceActive,
+    isPlaying,
+    mode: settings.mode,
+    fillerDetector: settings.fillerDetector,
+    redlineMode,
+    visibleLines,
+    activeLineIdxRef,
+    activeWordIdxRef,
+    setActiveLineIdx,
+    setActiveWordIdx,
+    setVoiceStatus,
+    setFillerCount,
+    setSpokenWordTally,
+  });
 
   // Keep active line scrolled to eye-line band
   useEffect(() => {
@@ -1522,541 +1361,65 @@ export function TeleprompterModal({
           </div>
         ) : null}
 
-        <header className="yt-tp-bar" hidden={cleanView}>
-          <div className="yt-tp-bar-group is-transport">
-            <button
-              type="button"
-              className={`yt-tp-play-btn ${isPlaying ? 'is-playing' : ''}`}
-              onClick={togglePlayback}
-              aria-label={
-                isPlaying
-                  ? 'Pause Teleprompter'
-                  : countdown !== null
-                    ? 'Cancel count-in'
-                    : 'Play Teleprompter'
-              }
-              title="Play / pause · Space"
-            >
-              {isPlaying || countdown !== null ? <Pause size={14} /> : <Play size={14} />}
-              <span className="yt-tp-label">
-                {isPlaying ? 'Pause' : countdown !== null ? 'Cancel' : 'Start'}
-              </span>
-            </button>
-            <button
-              type="button"
-              className="yt-tp-icon-btn"
-              onClick={resetPrompter}
-              title="Back to the top"
-              aria-label="Reset teleprompter"
-            >
-              <RotateCcw size={13} />
-            </button>
-            <span
-              className={`yt-tp-clock ${isOvertime ? 'is-overtime' : ''}`}
-              aria-label="Elapsed recording time"
-              title={`Script runs ${clock(totalSeconds)} at ${settings.wpm} WPM`}
-            >
-              {clock(elapsedSeconds)}
-              <small>−{clock(remainingSeconds)}</small>
-            </span>
-            {pace ? (
-              <span
-                className={`yt-tp-pace is-${pace.tone}`}
-                title={
-                  pace.tone === 'on'
-                    ? 'Reading at the script pace'
-                    : pace.tone === 'behind'
-                      ? 'Behind the script pace'
-                      : 'Ahead of the script pace'
-                }
-                data-testid="tp-pace"
-              >
-                {pace.label}
-              </span>
-            ) : null}
-            {liveRollingWpm ? (
-              <span
-                className="yt-tp-speedometer"
-                title="Live rolling speaking speed"
-                data-testid="tp-live-wpm"
-              >
-                {liveRollingWpm} <small>live</small>
-              </span>
-            ) : null}
-          </div>
-
-          {tools && !compactControls ? (
-            <div
-              className="yt-tp-bar-group is-tools"
-              role="toolbar"
-              aria-label={toolTarget ? `Recording tools on ${toolTarget}` : 'Recording tools'}
-              data-testid="tp-recording-tools"
-            >
-              {toolTarget ? (
-                <span className="yt-tp-tool-target" title={`Recording tools on ${toolTarget}`}>
-                  {toolTarget}
-                </span>
-              ) : null}
-              {RECORDING_TOOLS.map((entry, index) => {
-                const Icon = TOOL_ICONS[entry.id];
-                const active = tools.tool === entry.id;
-                return (
-                  <button
-                    key={entry.id}
-                    type="button"
-                    className={`yt-tp-icon-btn yt-tp-tool ${active ? 'is-active' : ''}`}
-                    onClick={() => sendTool({ type: 'select', tool: entry.id })}
-                    aria-label={`${entry.label} tool`}
-                    aria-pressed={active}
-                    title={`${entry.label} · ${index + 1}${entry.key ? ` · Alt+Shift+${entry.key}` : ''}`}
-                  >
-                    <Icon size={14} />
-                  </button>
-                );
-              })}
-              <button
-                type="button"
-                className="yt-tp-icon-btn yt-tp-swatch"
-                style={{ '--mark-color': HIGHLIGHT_COLORS[colorIndex] } as CSSProperties}
-                onClick={() =>
-                  sendTool({
-                    type: 'color',
-                    color: HIGHLIGHT_COLORS[(colorIndex + 1) % HIGHLIGHT_COLORS.length]!,
-                  })
-                }
-                aria-label={`Highlight color: ${HIGHLIGHT_COLOR_NAMES[colorIndex]}`}
-                title="Next highlight color"
-              />
-              <button
-                type="button"
-                className="yt-tp-icon-btn"
-                onClick={() => sendTool({ type: 'undo' })}
-                disabled={!tools.canUndo}
-                aria-label="Undo last action"
-                title="Undo last action · U or Ctrl/⌘+Z"
-              >
-                <Undo2 size={13} />
-              </button>
-              <button
-                type="button"
-                className="yt-tp-icon-btn"
-                onClick={() => sendTool({ type: 'redo' })}
-                disabled={!tools.canRedo}
-                aria-label="Redo last action"
-                title="Redo last action · Y or Ctrl/⌘+Shift+Z"
-              >
-                <Redo2 size={13} />
-              </button>
-              {tools.zoomScale ? (
-                <button
-                  type="button"
-                  className="yt-tp-zoom-chip"
-                  onClick={() => sendTool({ type: 'reset-zoom' })}
-                  aria-label="Reset zoom"
-                  title="Reset zoom · 0"
-                >
-                  {Math.round(tools.zoomScale * 100)}%
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="yt-tp-icon-btn"
-                  onClick={() => sendTool({ type: 'clear' })}
-                  disabled={tools.marks === 0 && !tools.spotlight}
-                  aria-label="Clear screen marks"
-                  title="Clear marks and spotlight · X"
-                >
-                  <Scan size={13} />
-                </button>
-              )}
-              <button
-                type="button"
-                className={`yt-tp-icon-btn ${showRemoteToolsDeck ? 'is-active' : ''}`}
-                onClick={() => setShowRemoteToolsDeck((v) => !v)}
-                aria-label="Toggle remote studio tools"
-                aria-expanded={showRemoteToolsDeck}
-                title="50+ Studio Tools remote deck (Boards, Shapes, Redact, Timers)"
-              >
-                <Layers size={13} />
-              </button>
-            </div>
-          ) : null}
-
-          <div className="yt-tp-bar-group is-actions">
-            <div className="yt-tp-stepper" role="group" aria-label="Reading speed">
-              <button
-                type="button"
-                onClick={() => nudgeWpm(-5)}
-                aria-label="Slower"
-                title="Slower · -"
-              >
-                <Minus size={11} />
-              </button>
-              <span aria-live="polite">
-                {settings.wpm}
-                <small>wpm</small>
-              </span>
-              <button
-                type="button"
-                onClick={() => nudgeWpm(5)}
-                aria-label="Faster"
-                title="Faster · ="
-              >
-                <Plus size={11} />
-              </button>
-            </div>
-            {compactControls ? (
-              <button
-                type="button"
-                className={`yt-tp-icon-btn ${showCompactActions ? 'is-active' : ''}`}
-                onClick={() => setShowCompactActions((current) => !current)}
-                aria-label="More teleprompter controls"
-                aria-expanded={showCompactActions}
-                data-testid="tp-more-controls-btn"
-              >
-                <MoreHorizontal size={14} />
-              </button>
-            ) : null}
-            <div className={`yt-tp-overflow-actions ${showCompactActions ? 'is-open' : ''}`}>
-              <button
-                type="button"
-                className={`yt-tp-icon-btn ${voiceActive ? 'is-active' : ''}`}
-                onClick={() => setVoiceActive((v) => !v)}
-                title={`${voiceStatus} · V`}
-                aria-label={voiceActive ? 'Stop following voice' : 'Follow voice'}
-                aria-pressed={voiceActive}
-                data-testid="tp-voice-follow-btn"
-              >
-                <Mic size={13} />
-                {fillerCount > 0 ? (
-                  <span
-                    className="yt-tp-badge is-amber"
-                    title={`${fillerCount} filler words detected`}
-                  >
-                    {fillerCount}
-                  </span>
-                ) : null}
-              </button>
-              <button
-                type="button"
-                className={`yt-tp-icon-btn ${showSearchBar ? 'is-active' : ''}`}
-                onClick={() => setShowSearchBar((v) => !v)}
-                title="Search lines · /"
-                aria-label="Toggle line search"
-              >
-                <Search size={13} />
-              </button>
-              <button
-                type="button"
-                className="yt-tp-icon-btn"
-                onClick={() => {
-                  if (currentLine) beginInlineEdit(currentLine.index, currentLine.raw);
-                }}
-                title="Inline edit current line · E"
-                aria-label="Edit current line"
-              >
-                <Edit3 size={13} />
-              </button>
-              <button
-                type="button"
-                className={`yt-tp-icon-btn ${showAuditDrawer ? 'is-active' : ''}`}
-                onClick={() => toggleDrawer('audit')}
-                title="Audit & Speculations (strike words, replace, add comments) · S cycles view mode"
-                aria-label="Toggle Audit & Speculations Drawer"
-                data-testid="tp-audit-drawer-btn"
-              >
-                <Sparkles size={13} />
-                {redlineAuditItems.length > 0 ? (
-                  <span className="yt-tp-badge is-amber" data-testid="tp-audit-badge">
-                    {redlineAuditItems.length}
-                  </span>
-                ) : null}
-              </button>
-              <button
-                type="button"
-                className={`yt-tp-icon-btn ${showBookmarksDrawer ? 'is-active' : ''}`}
-                onClick={() => toggleDrawer('bookmarks')}
-                title="Line bookmarks · B bookmarks the current line"
-                aria-label="Toggle Bookmarks Drawer"
-              >
-                <Bookmark size={13} />
-                {script.bookmarks?.length ? (
-                  <span className="yt-tp-badge">{script.bookmarks.length}</span>
-                ) : null}
-              </button>
-              <button
-                type="button"
-                className="yt-tp-icon-btn"
-                onClick={handleMarkRetake}
-                title="Mark a retake at this line · R"
-                aria-label="Mark retake"
-              >
-                <Flag size={13} />
-                {retakes.length ? (
-                  <span className="yt-tp-badge is-amber">{retakes.length}</span>
-                ) : null}
-              </button>
-              <button
-                type="button"
-                className="yt-tp-icon-btn"
-                onClick={handleMarkGoldenTake}
-                title="Star as Golden Take · G"
-                aria-label="Mark golden take"
-              >
-                <Star size={13} />
-              </button>
-              {retakes.length > 0 || showRetakesDrawer ? (
-                <button
-                  type="button"
-                  className={`yt-tp-icon-btn ${showRetakesDrawer ? 'is-active' : ''}`}
-                  onClick={() => toggleDrawer('retakes')}
-                  title="Retake log"
-                  aria-label="Toggle retake log"
-                >
-                  <ListTree size={13} />
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className={`yt-tp-icon-btn ${settings.theme === 'transparent' ? 'is-active' : ''}`}
-                onClick={toggleTransparent}
-                aria-label="Toggle transparent mode"
-                aria-pressed={settings.theme === 'transparent'}
-                title="Transparent mode · T"
-              >
-                <Contrast size={13} />
-              </button>
-              <button
-                type="button"
-                className={`yt-tp-icon-btn ${showSettingsDrawer ? 'is-active' : ''}`}
-                onClick={() => toggleDrawer('settings')}
-                title="Display & studio settings (50+ features)"
-                aria-label="Teleprompter settings"
-              >
-                <Sliders size={13} />
-              </button>
-            </div>
-            <span className="yt-tp-sep" aria-hidden="true" />
-            {pipHost ? null : (
-              <button
-                type="button"
-                className={`yt-tp-icon-btn ${host ? 'is-active' : ''}`}
-                onClick={togglePopOut}
-                disabled={!host && support !== 'ready'}
-                title={
-                  host
-                    ? 'Dock back into the page · P'
-                    : support === 'ready'
-                      ? 'Pop out: always on top, left out of tab and window shares · P'
-                      : (popOutFailureMessage(
-                          support === 'embedded' ? 'embedded' : 'unsupported',
-                        ) ?? '')
-                }
-                aria-label={host ? 'Dock teleprompter into the page' : 'Pop out always on top'}
-                aria-pressed={Boolean(host)}
-                data-testid="tp-pop-out-btn"
-              >
-                <PictureInPicture2 size={13} />
-              </button>
-            )}
-            <button
-              type="button"
-              className="yt-tp-icon-btn"
-              onClick={() => setCleanView(true)}
-              title="Clean view — hide every control (Alt+Shift+P restores)"
-              aria-label="Clean teleprompter view"
-              data-testid="tp-clean-view-btn"
-            >
-              <EyeOff size={13} />
-            </button>
-            <button
-              type="button"
-              className="yt-tp-icon-btn"
-              onClick={requestClose}
-              title="Close · Esc"
-              aria-label="Close Teleprompter"
-            >
-              <X size={14} />
-            </button>
-          </div>
-        </header>
-
-        {/* Remote Studio Tools Popover Deck inside Teleprompter */}
-        {tools && showRemoteToolsDeck && !cleanView ? (
-          <div
-            className="yt-tp-remote-deck"
-            role="region"
-            aria-label="Remote studio tools deck"
-            data-testid="tp-remote-tools-deck"
-          >
-            <div className="yt-tp-drawer-row">
-              <div className="yt-tp-seg">
-                <span>Draw</span>
-                {(
-                  [
-                    ['pen', 'Pen'],
-                    ['vanish', 'Vanish'],
-                    ['arrow', 'Arrow'],
-                    ['rect', 'Box'],
-                    ['step', 'Step ①'],
-                    ['stamp', 'Stamp'],
-                    ['blur', 'Blur'],
-                    ['zap', 'Zap'],
-                  ] as const
-                ).map(([toolId, label]) => (
-                  <button
-                    key={toolId}
-                    type="button"
-                    className={`yt-tp-chip ${tools.tool === toolId ? 'is-active' : ''}`}
-                    onClick={() => sendTool({ type: 'select', tool: toolId })}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <div className="yt-tp-seg">
-                <span>Board</span>
-                {(
-                  [
-                    ['off', 'Off'],
-                    ['blackboard', 'Chalk'],
-                    ['whiteboard', 'White'],
-                    ['blueprint', 'Blueprint'],
-                    ['split-board', 'Split 45%'],
-                  ] as const
-                ).map(([bm, label]) => (
-                  <button
-                    key={bm}
-                    type="button"
-                    className={`yt-tp-chip ${(tools.boardMode ?? 'off') === bm ? 'is-active' : ''}`}
-                    onClick={() => sendTool({ type: 'board-mode', board: bm })}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <div className="yt-tp-seg">
-                <span>Stage</span>
-                <button
-                  type="button"
-                  className={`yt-tp-chip ${tools.lowerThird ? 'is-active' : ''}`}
-                  onClick={() => sendTool({ type: 'toggle-lower-third' })}
-                >
-                  Lower-Third
-                </button>
-                <button
-                  type="button"
-                  className={`yt-tp-chip ${tools.complexityBadge ? 'is-active' : ''}`}
-                  onClick={() => sendTool({ type: 'toggle-complexity-badge' })}
-                >
-                  Big-O Pill
-                </button>
-                <button
-                  type="button"
-                  className={`yt-tp-chip ${tools.readingGuide ? 'is-active' : ''}`}
-                  onClick={() => sendTool({ type: 'toggle-reading-guide' })}
-                >
-                  Guide Bar
-                </button>
-                <button
-                  type="button"
-                  className={`yt-tp-chip ${tools.keystrokeHud ? 'is-active' : ''}`}
-                  onClick={() => sendTool({ type: 'toggle-keystroke-hud' })}
-                >
-                  Keys HUD
-                </button>
-                <button
-                  type="button"
-                  className={`yt-tp-chip ${(tools.autoRedactedCount ?? 0) > 0 ? 'is-active' : ''}`}
-                  onClick={() => sendTool({ type: 'auto-redact-secrets' })}
-                >
-                  Auto-Redact
-                </button>
-                <button
-                  type="button"
-                  className={`yt-tp-chip ${tools.timerRunning ? 'is-active' : ''}`}
-                  onClick={() => sendTool({ type: 'timer-action', action: 'preset', seconds: 300 })}
-                >
-                  5m Timer
-                </button>
-              </div>
-            </div>
-          </div>
-        ) : null}
-
-        {/* Quick Search Bar */}
-        {showSearchBar && !cleanView ? (
-          <div className="yt-tp-search-bar" data-testid="tp-search-bar">
-            <Search size={13} />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Jump to line containing text..."
-              aria-label="Search teleprompter lines"
-            />
-            {searchMatches.slice(0, 5).map((match) => (
-              <button
-                key={match.index}
-                type="button"
-                className="yt-tp-chip"
-                onClick={() => {
-                  jumpTo(match.index);
-                  setShowSearchBar(false);
-                }}
-              >
-                L{match.index + 1}: {match.text.slice(0, 28)}
-              </button>
-            ))}
-            <button
-              type="button"
-              className="yt-tp-icon-btn"
-              onClick={() => setShowSearchBar(false)}
-              aria-label="Close line search"
-            >
-              <X size={12} />
-            </button>
-          </div>
-        ) : null}
-
-        <div className="yt-tp-rail" hidden={cleanView} data-testid="tp-progress-rail">
-          <div className="yt-tp-rail-fill" style={{ width: `${progress * 100}%` }} />
-          {chapters.map((chapter) => (
-            <button
-              key={chapter.index}
-              type="button"
-              className={`yt-tp-rail-tick ${currentChapter?.index === chapter.index ? 'is-current' : ''}`}
-              style={{
-                left: `${totalSeconds > 0 ? (chapter.cumulativeSeconds / totalSeconds) * 100 : 0}%`,
-              }}
-              onClick={() => jumpTo(chapter.index)}
-              aria-label={`Jump to ${chapter.text}`}
-              title={`${chapter.cumulativeTimestamp} · ${chapter.text}`}
-            />
-          ))}
-          {settings.showSubChapterMinimap
-            ? allLines
-                .filter((l) => l.kind !== 'speech' && l.kind !== 'chapter')
-                .map((cueLine) => (
-                  <span
-                    key={`cue-tick-${cueLine.index}`}
-                    className={`yt-tp-rail-cue-dot is-${cueLine.kind}`}
-                    style={{
-                      left: `${
-                        totalSeconds > 0 ? (cueLine.cumulativeSeconds / totalSeconds) * 100 : 0
-                      }%`,
-                    }}
-                    title={`${cueLine.cumulativeTimestamp} · ${cueLine.text}`}
-                  />
-                ))
-            : null}
-        </div>
-
-        {showObsTestBanner && !cleanView ? (
-          <div className="yt-tp-obs-test-banner" data-testid="tp-obs-test-banner">
-            CAPTURE TEST — this banner must NOT appear in your OBS or screen-share preview.
-          </div>
-        ) : null}
+        <TeleprompterHeaderBar
+          cleanView={cleanView}
+          isPlaying={isPlaying}
+          countdown={countdown}
+          elapsedSeconds={elapsedSeconds}
+          remainingSeconds={remainingSeconds}
+          totalSeconds={totalSeconds}
+          isOvertime={isOvertime}
+          pace={pace}
+          liveRollingWpm={liveRollingWpm}
+          settings={settings}
+          compactControls={compactControls}
+          tools={tools}
+          toolTarget={toolTarget}
+          colorIndex={colorIndex}
+          showRemoteToolsDeck={showRemoteToolsDeck}
+          showCompactActions={showCompactActions}
+          voiceActive={voiceActive}
+          voiceStatus={voiceStatus}
+          fillerCount={fillerCount}
+          showSearchBar={showSearchBar}
+          searchQuery={searchQuery}
+          searchMatches={searchMatches}
+          showAuditDrawer={showAuditDrawer}
+          redlineAuditCount={redlineAuditItems.length}
+          showBookmarksDrawer={showBookmarksDrawer}
+          bookmarksCount={script.bookmarks?.length ?? 0}
+          retakesCount={retakes.length}
+          showRetakesDrawer={showRetakesDrawer}
+          showSettingsDrawer={showSettingsDrawer}
+          pipHost={pipHost}
+          host={host}
+          support={support}
+          progress={progress}
+          chapters={chapters}
+          allLines={allLines}
+          currentChapter={currentChapter}
+          currentLine={currentLine}
+          showObsTestBanner={showObsTestBanner}
+          onTogglePlayback={togglePlayback}
+          onResetPrompter={resetPrompter}
+          onSendTool={sendTool}
+          onToggleRemoteToolsDeck={() => setShowRemoteToolsDeck((v) => !v)}
+          onNudgeWpm={nudgeWpm}
+          onToggleCompactActions={() => setShowCompactActions((current) => !current)}
+          onToggleVoiceActive={() => setVoiceActive((v) => !v)}
+          onToggleSearchBar={() => setShowSearchBar((v) => !v)}
+          onChangeSearchQuery={setSearchQuery}
+          onCloseSearchBar={() => setShowSearchBar(false)}
+          onBeginInlineEdit={beginInlineEdit}
+          onToggleDrawer={toggleDrawer}
+          onMarkRetake={handleMarkRetake}
+          onMarkGoldenTake={handleMarkGoldenTake}
+          onToggleTransparent={toggleTransparent}
+          onTogglePopOut={togglePopOut}
+          onEnterCleanView={() => setCleanView(true)}
+          onRequestClose={requestClose}
+          onJumpTo={jumpTo}
+        />
 
         <div className="yt-tp-body">
           {(showSettingsDrawer || showBookmarksDrawer || showRetakesDrawer || showAuditDrawer) &&
@@ -2185,580 +1548,57 @@ export function TeleprompterModal({
             />
           ) : null}
 
-          <div className="yt-tp-stage-wrapper">
-            {/* Visual Clapperboard Slate Flash */}
-            {showSlate ? (
-              <div className="yt-tp-slate-overlay" data-testid="tp-slate-overlay">
-                <div className="yt-tp-slate-card">
-                  <div className="yt-tp-slate-stripes" />
-                  <div className="yt-tp-slate-meta">
-                    <span>LINEARBITS BROADCAST SLATE</span>
-                    <strong>{script.title}</strong>
-                    <div className="yt-tp-slate-grid">
-                      <div>
-                        <small>VERSION</small>
-                        <b>{activeVersion.versionLabel}</b>
-                      </div>
-                      <div>
-                        <small>TAKE</small>
-                        <b>#{takeNumber}</b>
-                      </div>
-                      <div>
-                        <small>PACE</small>
-                        <b>{settings.wpm} WPM</b>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ) : null}
-
-            {countdown !== null ? (
-              <div
-                className="yt-tp-countdown"
-                role="status"
-                aria-live="assertive"
-                data-testid="tp-countdown"
-              >
-                <span>Recording starts in</span>
-                <strong>{countdown}</strong>
-              </div>
-            ) : null}
-            {settings.showEyeLine ? (
-              <div
-                className={`yt-tp-eyeline-band ${settings.readingRuler ? 'is-ruler' : ''}`}
-                style={{ top: `${settings.eyeLinePercent}%` }}
-                aria-hidden="true"
-              >
-                <span className="yt-tp-eyeline-marker">EYE-LINE</span>
-              </div>
-            ) : null}
-
-            <div
-              ref={scrollContainerRef}
-              className={`yt-tp-scroll ${settings.focusLines ? 'is-focus-lines' : ''}`}
-              style={transformStyle}
-              data-testid="yt-teleprompter-scroll"
-            >
-              <div
-                className="yt-tp-lines-inner"
-                style={{ maxWidth: COLUMN_WIDTH[settings.columnWidth] }}
-              >
-                {visibleLines.map((line, position) => {
-                  const isActive = line.index === activeLineIdx;
-                  const isPast = line.index < activeLineIdx;
-                  const isFar =
-                    activePosition >= 0 && Math.abs(position - activePosition) > focusRadius;
-                  const isLoopBound =
-                    line.index === settings.loopStartLine || line.index === settings.loopEndLine;
-                  const lineBookmark = (script.bookmarks ?? []).find(
-                    (b) =>
-                      b.lineIndex === line.index &&
-                      (!b.versionId || b.versionId === activeVersion.id),
-                  );
-                  const lineSpans = parseLineRedlineSpans(line.text);
-                  let lineWordCursor = 0;
-
-                  const renderSpokenWord = (word: string, keyPrefix: string) => {
-                    const wIdx = lineWordCursor++;
-                    const chunkSize = settings.phraseChunkWords ?? 1;
-                    const isWordInActiveChunk =
-                      isActive && wIdx >= activeWordIdx && wIdx < activeWordIdx + chunkSize;
-                    const isSpoken = isActive && wIdx < activeWordIdx;
-
-                    if (settings.showPhonetics && word === '//') {
-                      return (
-                        <span
-                          key={`${keyPrefix}-${wIdx}`}
-                          className="yt-tp-breath-mark"
-                          title="Breath pause"
-                        >
-                          🫁{' '}
-                        </span>
-                      );
-                    }
-
-                    const isNumeric = settings.highlightNumbers && isNumberOrComplexityToken(word);
-                    const [bionicBold, bionicRest] = settings.bionicReading
-                      ? splitBionicWord(word)
-                      : ['', word];
-
-                    return (
-                      <span
-                        key={`${keyPrefix}-${wIdx}`}
-                        className={`yt-tp-word ${
-                          isWordInActiveChunk ? 'is-word-active' : isSpoken ? 'is-word-spoken' : ''
-                        } ${isNumeric ? 'is-word-numeric' : ''}`}
-                      >
-                        {settings.bionicReading ? (
-                          <>
-                            <b className="yt-tp-bionic-head">{bionicBold}</b>
-                            {bionicRest}{' '}
-                          </>
-                        ) : (
-                          `${word} `
-                        )}
-                      </span>
-                    );
-                  };
-
-                  const renderLineSpans = (spansToRender: typeof lineSpans) =>
-                    spansToRender.map((span) => {
-                      const spanKey = span.annotationIndex ?? span.index;
-                      if (span.kind === 'text') {
-                        const spanWords = (span.replacementText ?? span.text)
-                          .split(/\s+/)
-                          .filter(Boolean);
-                        return spanWords.map((w, idx) =>
-                          renderSpokenWord(w, `txt-${span.index}-${idx}`),
-                        );
-                      }
-
-                      if (span.kind === 'comment') {
-                        if (redlineMode !== 'speculate') return null;
-                        return (
-                          <span
-                            key={`cmt-${span.index}`}
-                            className="yt-tp-redline-comment"
-                            data-testid="tp-redline-comment"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <span>💬 {span.comment}</span>
-                            <button
-                              type="button"
-                              className="yt-tp-redline-act is-accept"
-                              title="Resolve comment"
-                              aria-label="Resolve inline comment"
-                              onClick={() =>
-                                applyTranscriptMutation(
-                                  acceptRedlineInTranscript(
-                                    effectiveTranscript,
-                                    line.index,
-                                    spanKey,
-                                  ),
-                                  'Resolved comment',
-                                )
-                              }
-                            >
-                              ✓
-                            </button>
-                          </span>
-                        );
-                      }
-
-                      // span.kind === 'redline'
-                      if (redlineMode === 'replacement') {
-                        const repWords = (span.replacementText ?? '').split(/\s+/).filter(Boolean);
-                        return repWords.map((w, idx) =>
-                          renderSpokenWord(w, `rep-${span.index}-${idx}`),
-                        );
-                      }
-                      if (redlineMode === 'original') {
-                        const origWords = (span.originalText ?? '').split(/\s+/).filter(Boolean);
-                        return origWords.map((w, idx) =>
-                          renderSpokenWord(w, `orig-${span.index}-${idx}`),
-                        );
-                      }
-
-                      // Default: 'speculate' mode (shows struck original + highlighted replacement + comment + actions)
-                      const repWords = (span.replacementText ?? '').split(/\s+/).filter(Boolean);
-                      return (
-                        <span
-                          key={`redline-${span.index}`}
-                          className="yt-tp-redline-group"
-                          data-testid="tp-redline-group"
-                        >
-                          {span.originalText ? (
-                            <del className="yt-tp-redline-del" data-testid="tp-redline-del">
-                              {span.originalText}
-                            </del>
-                          ) : null}{' '}
-                          {repWords.length > 0 ? (
-                            <ins className="yt-tp-redline-ins" data-testid="tp-redline-ins">
-                              {repWords.map((w, idx) =>
-                                renderSpokenWord(w, `spec-rep-${span.index}-${idx}`),
-                              )}
-                            </ins>
-                          ) : null}
-                          {span.comment ? (
-                            <span
-                              className="yt-tp-redline-comment"
-                              data-testid="tp-redline-comment"
-                              title={span.comment}
-                            >
-                              💬 {span.comment}
-                            </span>
-                          ) : null}
-                          <span
-                            className="yt-tp-redline-inline-actions"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <button
-                              type="button"
-                              className="yt-tp-redline-act is-accept"
-                              title="Accept replacement"
-                              aria-label="Accept inline redline"
-                              onClick={() =>
-                                applyTranscriptMutation(
-                                  acceptRedlineInTranscript(
-                                    effectiveTranscript,
-                                    line.index,
-                                    spanKey,
-                                  ),
-                                  'Accepted speculation',
-                                )
-                              }
-                            >
-                              ✓
-                            </button>
-                            <button
-                              type="button"
-                              className="yt-tp-redline-act is-revert"
-                              title="Revert to original"
-                              aria-label="Revert inline redline"
-                              onClick={() =>
-                                applyTranscriptMutation(
-                                  revertRedlineInTranscript(
-                                    effectiveTranscript,
-                                    line.index,
-                                    spanKey,
-                                  ),
-                                  'Reverted to original',
-                                )
-                              }
-                            >
-                              ↺
-                            </button>
-                          </span>{' '}
-                        </span>
-                      );
-                    });
-
-                  return (
-                    <div
-                      key={line.index}
-                      ref={(el) => {
-                        if (el) lineRefs.current.set(line.index, el);
-                        else lineRefs.current.delete(line.index);
-                      }}
-                      className={`yt-tp-line kind-${line.kind} ${isActive ? 'is-active' : ''} ${
-                        isPast ? 'is-past' : ''
-                      } ${isFar ? 'is-far' : ''} ${lineBookmark ? 'is-bookmarked' : ''} ${
-                        isLoopBound ? 'is-loop-bound' : ''
-                      }`}
-                      onClick={() => jumpTo(line.index)}
-                      onDoubleClick={() => beginInlineEdit(line.index, line.raw)}
-                    >
-                      <div className="yt-tp-line-gutter">
-                        <span className="yt-tp-line-time">{line.cumulativeTimestamp}</span>
-                        {lineBookmark ? (
-                          <span
-                            className="yt-tp-line-bm-badge"
-                            title={lineBookmark.note || 'Bookmarked line'}
-                          >
-                            <Bookmark size={10} />
-                          </span>
-                        ) : null}
-                        {isLoopBound ? (
-                          <span className="yt-tp-line-loop-badge" title="Loop boundary">
-                            <Repeat size={10} />
-                          </span>
-                        ) : null}
-                      </div>
-
-                      {editingLineIdx === line.index ? (
-                        <div
-                          className="yt-tp-inline-editor-stack"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <div className="yt-tp-inline-editor">
-                            <input
-                              type="text"
-                              value={editingLineText}
-                              onChange={(e) => setEditingLineText(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') commitInlineEdit();
-                                else if (e.key === 'Escape') setEditingLineIdx(null);
-                              }}
-                              aria-label="Edit teleprompter line text"
-                            />
-                            <button
-                              type="button"
-                              className="yt-tp-btn is-accent"
-                              onClick={commitInlineEdit}
-                              aria-label="Save edited line"
-                            >
-                              <Check size={12} /> Save
-                            </button>
-                            <button
-                              type="button"
-                              className="yt-tp-btn"
-                              onClick={() => setEditingLineIdx(null)}
-                              aria-label="Cancel line edit"
-                            >
-                              Cancel
-                            </button>
-                          </div>
-                          <div className="yt-tp-inline-redline-bar">
-                            <input
-                              type="text"
-                              value={inlineStrikeText}
-                              onChange={(e) => setInlineStrikeText(e.target.value)}
-                              placeholder="Strike words..."
-                              aria-label="Inline strike words"
-                            />
-                            <input
-                              type="text"
-                              value={inlineReplaceText}
-                              onChange={(e) => setInlineReplaceText(e.target.value)}
-                              placeholder="Replace with..."
-                              aria-label="Inline replacement words"
-                            />
-                            <input
-                              type="text"
-                              value={inlineCommentText}
-                              onChange={(e) => setInlineCommentText(e.target.value)}
-                              placeholder="Audit comment..."
-                              aria-label="Inline audit comment"
-                            />
-                            <button
-                              type="button"
-                              className="yt-tp-btn"
-                              onClick={handleInsertInlineRedline}
-                              data-testid="tp-inline-add-redline-btn"
-                            >
-                              + Strike / Comment
-                            </button>
-                          </div>
-                        </div>
-                      ) : line.kind === 'chapter' ? (
-                        <div className="yt-tp-chapter-banner">
-                          {lineSpans.some((s) => s.kind !== 'text')
-                            ? renderLineSpans(lineSpans)
-                            : line.text}
-                        </div>
-                      ) : line.kind.startsWith('cue-') ? (
-                        <div className="yt-tp-cue-pill">
-                          <strong>[{line.cueTag ?? 'CUE'}]</strong>
-                          {line.cueBody && line.cueBody !== line.cueTag ? (
-                            <>
-                              {' '}
-                              {parseLineRedlineSpans(line.cueBody).some((s) => s.kind !== 'text')
-                                ? renderLineSpans(parseLineRedlineSpans(line.cueBody))
-                                : line.cueBody}
-                            </>
-                          ) : null}
-                        </div>
-                      ) : (
-                        <p className="yt-tp-spoken-text">{renderLineSpans(lineSpans)}</p>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {showShortcuts && !cleanView ? (
-              <div
-                className="yt-tp-shortcuts"
-                role="dialog"
-                aria-label="Teleprompter shortcuts"
-                data-testid="tp-shortcuts"
-              >
-                <div className="yt-tp-shortcuts-head">
-                  <strong>Shortcuts</strong>
-                  <button
-                    type="button"
-                    className="yt-tp-icon-btn"
-                    onClick={() => setShowShortcuts(false)}
-                    aria-label="Close shortcuts"
-                  >
-                    <X size={13} />
-                  </button>
-                </div>
-                <dl>
-                  {SHORTCUTS.map(([keys, label]) => (
-                    <div key={keys}>
-                      <dt>
-                        <kbd>{keys}</kbd>
-                      </dt>
-                      <dd>{label}</dd>
-                    </div>
-                  ))}
-                </dl>
-                <p>
-                  Popped out, the prompter floats above every app and stays out of tab and window
-                  shares; a whole-screen share still sees it. Tools draw on the studio tab, so share
-                  that tab.
-                </p>
-              </div>
-            ) : null}
-
-            {notice || capture.error ? (
-              <div className="yt-tp-notice" role="status">
-                {notice || capture.error}
-              </div>
-            ) : null}
-          </div>
+          <TeleprompterViewport
+            script={script}
+            activeVersion={activeVersion}
+            takeNumber={takeNumber}
+            settings={settings}
+            cleanView={cleanView}
+            showSlate={showSlate}
+            countdown={countdown}
+            scrollContainerRef={scrollContainerRef}
+            lineRefs={lineRefs}
+            transformStyle={transformStyle}
+            visibleLines={visibleLines}
+            allLines={allLines}
+            activeLineIdx={activeLineIdx}
+            activeWordIdx={activeWordIdx}
+            activePosition={activePosition}
+            focusRadius={focusRadius}
+            redlineMode={redlineMode}
+            effectiveTranscript={effectiveTranscript}
+            editingLineIdx={editingLineIdx}
+            editingLineText={editingLineText}
+            inlineStrikeText={inlineStrikeText}
+            inlineReplaceText={inlineReplaceText}
+            inlineCommentText={inlineCommentText}
+            showShortcuts={showShortcuts}
+            notice={notice}
+            capture={capture}
+            host={host}
+            upcomingCue={upcomingCue}
+            currentChapter={currentChapter}
+            showResume={showResume}
+            resumeLine={resumeLine}
+            onJumpTo={jumpTo}
+            onBeginInlineEdit={beginInlineEdit}
+            onChangeEditingLineText={setEditingLineText}
+            onChangeInlineStrikeText={setInlineStrikeText}
+            onChangeInlineReplaceText={setInlineReplaceText}
+            onChangeInlineCommentText={setInlineCommentText}
+            onCommitInlineEdit={commitInlineEdit}
+            onCancelInlineEdit={() => setEditingLineIdx(null)}
+            onInsertInlineRedline={handleInsertInlineRedline}
+            onApplyTranscriptMutation={applyTranscriptMutation}
+            onCloseShortcuts={() => setShowShortcuts(false)}
+            onToggleShortcuts={() => setShowShortcuts((value) => !value)}
+            onStartRecording={startRecording}
+            onPauseRecording={pauseRecording}
+            onResumeRecording={resumeRecording}
+            onStopRecording={stopRecording}
+            onUpdateSetting={updateSetting}
+          />
         </div>
-
-        <footer className="yt-tp-footer" hidden={cleanView}>
-          <span className="yt-tp-footer-next">
-            <span className="yt-tp-footer-label">Next</span>
-            <strong>
-              {upcomingCue
-                ? `${upcomingCue.cumulativeTimestamp} ${upcomingCue.text}`
-                : 'End of script'}
-            </strong>
-          </span>
-          <div className="yt-tp-capture" role="group" aria-label="Screen recorder">
-            {capture.status === 'idle' || capture.status === 'ready' ? (
-              <>
-                <button
-                  type="button"
-                  className="yt-tp-capture-record"
-                  onClick={() => void startRecording()}
-                  disabled={!capture.supported}
-                  aria-label="Record Chrome screen"
-                  title={
-                    !capture.supported
-                      ? 'Screen recording is unavailable in this browser'
-                      : host
-                        ? 'Choose a Chrome tab or window to keep the prompter out of the recording'
-                        : 'Pop out first to keep the prompter out of the recording'
-                  }
-                >
-                  <span className="yt-tp-capture-dot" /> Record
-                </button>
-                <button
-                  type="button"
-                  className={`yt-tp-footer-keys ${settings.recordMic ? 'is-active' : ''}`}
-                  onClick={() => updateSetting('recordMic', !settings.recordMic)}
-                  aria-label="Include microphone in recording"
-                  aria-pressed={settings.recordMic}
-                  title={settings.recordMic ? 'Microphone included' : 'Include microphone audio'}
-                >
-                  <Mic size={11} />
-                </button>
-                {capture.hasClip ? (
-                  <>
-                    <button
-                      type="button"
-                      className="yt-tp-footer-keys"
-                      onClick={capture.download}
-                      aria-label="Save recording again"
-                      title="Save the last recording again"
-                    >
-                      <Download size={11} />
-                    </button>
-                    <button
-                      type="button"
-                      className="yt-tp-footer-keys"
-                      onClick={capture.dismissClip}
-                      aria-label="Clear saved take"
-                      title="Saved it — clear the take from memory"
-                    >
-                      <X size={11} />
-                    </button>
-                  </>
-                ) : null}
-              </>
-            ) : capture.status === 'choosing' || capture.status === 'saving' ? (
-              <span className="yt-tp-capture-state" role="status">
-                {capture.status === 'choosing' ? 'Choosing…' : 'Saving…'}
-              </span>
-            ) : (
-              <>
-                <span
-                  className={`yt-tp-capture-timer ${capture.status === 'paused' ? 'is-paused' : ''}`}
-                  role="status"
-                  title={
-                    capture.surface === 'monitor'
-                      ? 'Whole-screen capture includes the prompter'
-                      : 'Recording locally'
-                  }
-                >
-                  <span className="yt-tp-capture-dot" /> {clock(capture.elapsed)}
-                </span>
-                <button
-                  type="button"
-                  className="yt-tp-footer-keys"
-                  onClick={capture.status === 'paused' ? resumeRecording : pauseRecording}
-                  aria-label={capture.status === 'paused' ? 'Resume recording' : 'Pause recording'}
-                  title="Pause / resume · Alt+Shift+J"
-                >
-                  {capture.status === 'paused' ? <Play size={11} /> : <Pause size={11} />}
-                </button>
-                <button
-                  type="button"
-                  className="yt-tp-footer-keys"
-                  onClick={stopRecording}
-                  aria-label="Stop and save recording"
-                  title="Stop and save · Alt+Shift+K"
-                >
-                  <Square size={10} />
-                </button>
-                {capture.surface === 'monitor' ? (
-                  <span
-                    className="yt-tp-capture-warning"
-                    title="Whole-screen capture includes the floating prompter"
-                  >
-                    Prompt visible
-                  </span>
-                ) : null}
-              </>
-            )}
-          </div>
-          {currentChapter ? (
-            <span className="yt-tp-footer-chapter" title={currentChapter.text}>
-              {currentChapter.text}
-            </span>
-          ) : null}
-          <span className="yt-tp-footer-meta">
-            Line {activeLineIdx + 1}/{allLines.length}
-          </span>
-          {showResume && resumeLine !== null ? (
-            <button
-              type="button"
-              className="yt-tp-resume"
-              onClick={() => jumpTo(resumeLine)}
-              data-testid="tp-resume-btn"
-              title="Pick up where the last take stopped"
-            >
-              <History size={11} />
-              Resume line {resumeLine + 1}
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className={`yt-tp-footer-keys ${settings.bionicReading ? 'is-active' : ''}`}
-            onClick={() => updateSetting('bionicReading', !settings.bionicReading)}
-            aria-label="Toggle bionic reading"
-            aria-pressed={Boolean(settings.bionicReading)}
-            title="Toggle Bionic Reading word stems"
-          >
-            <Wand2 size={11} />
-          </button>
-          <button
-            type="button"
-            className={`yt-tp-footer-keys ${settings.focusLines ? 'is-active' : ''}`}
-            onClick={() => updateSetting('focusLines', !settings.focusLines)}
-            aria-label="Focus lines"
-            aria-pressed={settings.focusLines}
-            title="Dim all but the lines around the eye-line · F"
-          >
-            <AlignCenter size={11} />
-          </button>
-          <button
-            type="button"
-            className="yt-tp-footer-keys"
-            onClick={() => setShowShortcuts((value) => !value)}
-            aria-label="Keyboard shortcuts"
-            title="Keyboard shortcuts · ?"
-          >
-            <Keyboard size={11} />
-          </button>
-        </footer>
         {cleanView ? (
           <span className="sr-only">Clean view active. Press Alt+Shift+P to restore controls.</span>
         ) : null}
