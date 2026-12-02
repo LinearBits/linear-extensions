@@ -142,7 +142,7 @@ test('background exposes AI Apply state and toggling only to extension pages, ga
 
 test('the service-worker bundle concatenates the AI Apply modules without name collisions', async () => {
   const build = await readFile(path.join(root, 'scripts/build.mjs'), 'utf8');
-  const order = ['stripModuleSyntax(fill)', 'stripModuleSyntax(extract)', 'stripModuleSyntax(aiApplyPage)', 'stripModuleSyntax(aiApply)', 'stripModuleSyntax(background)'];
+  const order = ['stripModuleSyntax(fill)', 'stripModuleSyntax(extract)', 'stripModuleSyntax(aiApplyPage)', 'stripModuleSyntax(aiApplyHelpers)', 'stripModuleSyntax(aiApply)', 'stripModuleSyntax(backgroundHelpers)', 'stripModuleSyntax(backgroundOutbox)', 'stripModuleSyntax(backgroundTracking)', 'stripModuleSyntax(backgroundFeatures)', 'stripModuleSyntax(backgroundSurfaces)', 'stripModuleSyntax(background)'];
   const positions = order.map((entry) => build.indexOf(entry));
   assert.ok(positions.every((position) => position >= 0), 'build.mjs bundles every module');
   assert.deepEqual([...positions].sort((a, b) => a - b), positions, 'modules are bundled in dependency order');
@@ -150,7 +150,19 @@ test('the service-worker bundle concatenates the AI Apply modules without name c
   // Same transform as scripts/build.mjs.
   const strip = (source) => source.replace(/^import\s+[^;]+;\s*$/gm, '').replace(/^export\s+/gm, '');
   const sources = await Promise.all(
-    ['fill.js', 'extract.js', 'ai-apply-page.js', 'ai-apply.js', 'background.js'].map((file) =>
+    [
+      'fill.js',
+      'extract.js',
+      'ai-apply-page.js',
+      'ai-apply-helpers.js',
+      'ai-apply.js',
+      'background-helpers.js',
+      'background-outbox.js',
+      'background-tracking.js',
+      'background-features.js',
+      'background-surfaces.js',
+      'background.js',
+    ].map((file) =>
       readFile(path.join(root, file), 'utf8'),
     ),
   );

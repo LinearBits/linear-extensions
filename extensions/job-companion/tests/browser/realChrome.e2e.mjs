@@ -1152,12 +1152,12 @@ async function runE2E(testDir) {
     await cdp.send('Emulation.setDeviceMetricsOverride',
       { width: 680, height: 860, deviceScaleFactor: 2, mobile: false }, popupSession);
 
-    await cdp.evalInSession(popupSession, `renderPostingHealth({ ...state.job, description: 'Please pay an upfront training fee before applying.' }, state.catalog)`);
+    await cdp.evalInSession(popupSession, `renderInsights({ ...state.job, description: 'Please pay an upfront training fee before applying.' })`);
     const highConcern = await cdp.evalInSession(popupSession, `document.getElementById('postingHealthBadge').textContent`);
     assert.match(highConcern, /High concern/);
     await cdp.evalInSession(popupSession, `document.getElementById('postingHealthCard').scrollIntoView({ block: 'start' })`);
     await captureScreenshotIfRequested(cdp, popupSession, '00-posting-high-concern.png');
-    await cdp.evalInSession(popupSession, `renderPostingHealth(state.job, state.catalog); window.scrollTo(0, 0)`);
+    await cdp.evalInSession(popupSession, `renderInsights(state.job); window.scrollTo(0, 0)`);
 
     // Save job & F16 Offline Markdown Snapshot
     await cdp.evalInSession(popupSession, `document.getElementById('save').click()`);

@@ -7,6 +7,10 @@ import vm from 'node:vm';
 const popupHtmlUrl = new URL('../popup.html', import.meta.url);
 const popupScriptUrl = new URL('../popup.js', import.meta.url);
 const kitSource = readFileSync(new URL('../companion-kit.js', import.meta.url), 'utf8');
+const popupFormatSource = readFileSync(new URL('../popup-format.js', import.meta.url), 'utf8');
+const popupInsightsSource = readFileSync(new URL('../popup-insights.js', import.meta.url), 'utf8');
+const popupApplySource = readFileSync(new URL('../popup-apply.js', import.meta.url), 'utf8');
+const popupTrackSource = readFileSync(new URL('../popup-track.js', import.meta.url), 'utf8');
 
 function popupRuntime(source, overrides = {}, pageUrl) {
   const nodes = new Map();
@@ -151,6 +155,10 @@ function popupRuntime(source, overrides = {}, pageUrl) {
   });
   context.globalThis = context;
   new vm.Script(kitSource, { filename: 'companion-kit.js' }).runInContext(context);
+  new vm.Script(popupFormatSource, { filename: 'popup-format.js' }).runInContext(context);
+  new vm.Script(popupInsightsSource, { filename: 'popup-insights.js' }).runInContext(context);
+  new vm.Script(popupApplySource, { filename: 'popup-apply.js' }).runInContext(context);
+  new vm.Script(popupTrackSource, { filename: 'popup-track.js' }).runInContext(context);
   new vm.Script(source, { filename: 'popup.js' }).runInContext(context);
   return { context, nodes, storageValues, chrome };
 }
@@ -189,7 +197,10 @@ test('popup keeps keyboard, status, reduced-motion, and form-control affordances
   const buttons = html.match(/<button\b[^>]*>/g) || [];
   assert.ok(buttons.length >= 15);
   assert.ok(buttons.every((button) => /\btype="button"/.test(button)));
-  assert.doesNotMatch(html, /<script(?![^>]*src="(?:theme-init|companion-kit|popup)\.js")/);
+  assert.doesNotMatch(
+    html,
+    /<script(?![^>]*src="(?:theme-init|companion-kit|popup(?:-format|-insights|-apply|-track)?)\.js")/,
+  );
 });
 
 test('popup script covers the additive insight, editing, history, copy, and rescan contracts', async () => {

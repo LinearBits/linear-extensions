@@ -16,6 +16,7 @@
   },
   "files": [
     "ai-apply.js",
+    "ai-apply-helpers.js",
     "ai-apply-page.js",
     "fill.d.ts",
     "fill.js",

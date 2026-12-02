@@ -21,6 +21,10 @@ const expectedFiles = [
   'compact.css',
   'popup.html',
   'companion-kit.js',
+  'popup-apply.js',
+  'popup-format.js',
+  'popup-insights.js',
+  'popup-track.js',
   'popup.js',
   'theme-init.js',
   'watcher.js',
@@ -91,7 +95,19 @@ for (const target of ['chrome']) {
   if (manifest.version !== packageJson.version || manifest.manifest_version !== 3) {
     throw new Error(`${target} manifest version does not match package.json or is not Manifest V3.`);
   }
-  for (const script of ['background.bundle.js', 'companion-kit.js', 'job-overlay.js', 'linearbits-bridge.js', 'popup.js', 'theme-init.js', 'watcher.js']) {
+  for (const script of [
+    'background.bundle.js',
+    'companion-kit.js',
+    'job-overlay.js',
+    'linearbits-bridge.js',
+    'popup-format.js',
+    'popup-insights.js',
+    'popup-apply.js',
+    'popup-track.js',
+    'popup.js',
+    'theme-init.js',
+    'watcher.js',
+  ]) {
     run(process.execPath, ['--check', path.join(targetDir, script)]);
   }
   validateStoreIcon(await readFile(path.join(targetDir, 'icons/icon128.png')));
