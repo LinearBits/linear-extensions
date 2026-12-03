@@ -75,6 +75,11 @@ for (const absolute of await filesUnder(dist)) {
       : await readFile(absolute),
   );
 }
+// Normalize entry timestamps so repeated builds produce byte-identical ZIPs.
+const REPRODUCIBLE_ZIP_TIME = new Date('2026-01-01T00:00:00Z');
+for (const entry of zip.getEntries()) {
+  entry.header.time = REPRODUCIBLE_ZIP_TIME;
+}
 const bytes = zip.toBuffer();
 const releaseDirectory = resolve(
   extensionRoot,

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { describe, it, expect } from 'vitest';
-import { extractLeetCodeSlug, matchPatternRoom, PATTERN_ROOMS } from './patternMatcher';
+import { extractLeetCodeSlug, matchPatternRoom, PATTERN_ROOMS } from '../src/patternMatcher';
 
 describe('LeetCode Extension Pattern Matcher', () => {
   it('extracts slug from various LeetCode problem URLs', () => {
@@ -59,9 +59,9 @@ describe('LeetCode Extension Pattern Matcher', () => {
 });
 
 describe('LeetCode Extension manifest and room links', () => {
-  const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
-  const manifest = JSON.parse(read('./manifest.json'));
-  const content = read('./content.js');
+  const read = (path: string) => readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8');
+  const manifest = JSON.parse(read('manifest.json'));
+  const content = read('content.js');
   const onboardingRooms = [
     'two-pointers',
     'sliding-window',
@@ -103,13 +103,13 @@ describe('LeetCode Extension manifest and room links', () => {
     try {
       const archive = join(directory, 'fork.zip');
       const origin = 'https://learn.example.org:8443';
-      execFileSync(process.execPath, ['pack.mjs'], {
-        cwd: new URL('./', import.meta.url),
+      execFileSync(process.execPath, ['scripts/pack.mjs'], {
+        cwd: new URL('../', import.meta.url),
         env: { ...process.env, LEETCODE_LEARN_ORIGIN: origin, LEETCODE_PACKAGE_OUT: archive },
       });
       const packed = (file: string) => execFileSync('unzip', ['-p', archive, file], { encoding: 'utf8' });
       expect(JSON.parse(packed('manifest.json')).content_scripts[0].js).toEqual(['roomCatalog.js', 'roomOverlay.js', 'content.js']);
-      expect(packed('roomOverlay.js')).toBe(read('./roomOverlay.js'));
+      expect(packed('roomOverlay.js')).toBe(read('roomOverlay.js'));
       const sandbox = { URLSearchParams, LinearBitsRoomCatalog: {} as { matchPatternRoom: typeof matchPatternRoom } };
       runInNewContext(packed('roomCatalog.js'), sandbox);
       expect(sandbox.LinearBitsRoomCatalog.matchPatternRoom('two-sum').roomUrl).toBe(
@@ -121,9 +121,9 @@ describe('LeetCode Extension manifest and room links', () => {
   });
 
   it('coalesces MutationObserver traffic and skips unrelated DOM mutations', () => {
-    const contentJs = readFileSync(new URL('./content.js', import.meta.url), 'utf8');
-    const overlayJs = readFileSync(new URL('./roomOverlay.js', import.meta.url), 'utf8');
-    const catalogJs = readFileSync(new URL('./roomCatalog.js', import.meta.url), 'utf8');
+    const contentJs = read('content.js');
+    const overlayJs = read('roomOverlay.js');
+    const catalogJs = read('roomCatalog.js');
 
     let observerCallback: (() => void) | null = null;
     let rafCalls = 0;

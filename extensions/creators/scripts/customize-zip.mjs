@@ -61,6 +61,11 @@ export async function customizeCreatorsZip({
     zip.updateFile('capture-origins.js', Buffer.from(renderCaptureOriginsScript(trustedOrigins)));
   }
 
+  const reproducibleTime = new Date('2026-01-01T00:00:00Z');
+  for (const entry of zip.getEntries()) {
+    entry.header.time = reproducibleTime;
+  }
+
   const target = resolve(outputPath);
   await mkdir(dirname(target), { recursive: true });
   await writeFile(target, zip.toBuffer());

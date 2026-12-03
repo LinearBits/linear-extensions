@@ -1,11 +1,14 @@
 // @vitest-environment happy-dom
 
 import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { expect, it, vi } from 'vitest';
-import { matchPatternRoom, type PatternRoomInfo } from './patternMatcher';
+import { matchPatternRoom, type PatternRoomInfo } from '../src/patternMatcher';
 
-const readScript = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
+const srcDir = resolve(dirname(fileURLToPath(import.meta.url)), '../src');
+const readScript = (file: string) => readFileSync(resolve(srcDir, file), 'utf8');
 
 it('keeps drawer state and room rendering isolated between mounted views', () => {
   const mount = runInNewContext(

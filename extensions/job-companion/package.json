@@ -12,7 +12,7 @@
     "directory": "extensions/job-companion"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=24.19.0"
   },
   "files": [
     "ai-apply.js",
@@ -28,6 +28,7 @@
   ],
   "exports": {
     "./ai-apply.js": "./ai-apply.js",
+    "./ai-apply-helpers.js": "./ai-apply-helpers.js",
     "./ai-apply-page.js": "./ai-apply-page.js",
     "./fill.js": "./fill.js"
   },

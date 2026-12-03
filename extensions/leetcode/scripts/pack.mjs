@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = fileURLToPath(new URL('./', import.meta.url));
+const root = fileURLToPath(new URL('../', import.meta.url));
+const srcDir = join(root, 'src');
 const archive = resolve(root, process.env.LEETCODE_PACKAGE_OUT || 'extension-leetcode.zip');
 const configured = process.env.LEETCODE_LEARN_ORIGIN?.trim();
 const origin = configured ? URL.parse(configured) : null;
@@ -26,7 +27,7 @@ const stage = mkdtempSync(join(tmpdir(), 'linear-leetcode-extension-'));
 try {
   const files = ['manifest.json', 'content.css', 'roomCatalog.js', 'roomOverlay.js', 'content.js'];
   for (const name of files) {
-    copyFileSync(join(root, name), join(stage, name));
+    copyFileSync(join(srcDir, name), join(stage, name));
   }
   if (origin) {
     const catalogPath = join(stage, 'roomCatalog.js');

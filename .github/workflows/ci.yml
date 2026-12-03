@@ -19,10 +19,5 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run build
-      - run: npm run package
-      - run: npm run check -w @linearbits/extension-job-companion
-      - run: npm run media:check -w @linearbits/extension-job-companion
+      - run: npm run check
       - run: npm run pack:tarballs
