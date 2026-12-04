@@ -396,11 +396,17 @@ function claimFor({
 function harness(
   site: Site,
   server: ReturnType<typeof createServer>,
-  options: { permission?: boolean; timing?: any; onSubmitted?: (run: any) => unknown } = {},
+  options: {
+    permission?: boolean;
+    timing?: any;
+    now?: () => number;
+    onSubmitted?: (run: any) => unknown;
+  } = {},
 ) {
   const browser = createBrowser(site, options);
   (globalThis as any).fetch = server.fetch;
   const runner = createAiApplyRunner({
+    now: options.now,
     onSubmitted: options.onSubmitted,
     extensionApi: browser.chrome,
     getSettings: async () => ({
@@ -1903,16 +1909,21 @@ describe('AI Apply runner', () => {
   });
 
   it('fails with timeout when the 8-minute budget runs out while waiting for a verification email', async () => {
+    let clock = Date.now();
     const server = createServer({
       claim: claimFor({
         applyUrl: WORKDAY_JOB,
         ats: 'workday',
         policy: { acceptRequiredConsents: true },
       }),
-      verification: () => ({ found: false }),
+      verification: () => {
+        clock += 4 * 60_000;
+        return { found: false };
+      },
     });
     const { browser, runner } = harness(workdaySite({}), server, {
-      timing: { runTimeoutMs: 250, verificationTimeoutMs: 60_000, verificationPollMs: 5 },
+      now: () => clock,
+      timing: { runTimeoutMs: 8 * 60_000, verificationTimeoutMs: 30 * 60_000, verificationPollMs: 5 },
     });
 
     await runner.tick();
