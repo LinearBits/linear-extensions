@@ -25,7 +25,8 @@
     "typecheck": "npm run build -w @linearbits/recording-tools && npm run typecheck -w @linearbits/recording-tools && npm run typecheck -w @linearbits/extension-creators && npm run typecheck -w @linearbits/extension-leetcode",
     "test": "npm run test -w @linearbits/recording-tools && npm run test -w @linearbits/extension-creators && npm run test -w @linearbits/extension-job-companion && npm run test -w @linearbits/extension-leetcode",
     "package": "npm run package -w @linearbits/extension-creators && npm run package -w @linearbits/extension-job-companion && npm run pack -w @linearbits/extension-leetcode",
-    "check": "npm run typecheck && npm test && npm run build && npm run package && npm run check -w @linearbits/extension-job-companion && npm run media:check -w @linearbits/extension-job-companion",
+    "arch": "node scripts/check-arch.mjs",
+    "check": "npm run arch && npm run typecheck && npm test && npm run build && npm run package && npm run check -w @linearbits/extension-job-companion && npm run media:check -w @linearbits/extension-job-companion",
     "pack:tarballs": "node scripts/pack-tarballs.mjs"
   }
 }

@@ -19,5 +19,6 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - run: npm run arch
       - run: npm run check
       - run: npm run pack:tarballs
