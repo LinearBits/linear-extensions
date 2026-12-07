@@ -1,0 +1,28 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "jsx": "react-jsx",
+    "strict": true,
+    "noImplicitOverride": true,
+    "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "@linear-anim/runtime": ["../../node_modules/@linearbits/runtime/dist/index.d.ts"],
+      "@linear-anim/runtime/*": ["../../node_modules/@linearbits/runtime/dist/*.d.ts"],
+      "@linear-anim/animations": ["./stubs/anim-animations.ts"],
+      "@linear-anim/animations/manifest.json": ["./stubs/manifest.json"]
+    }
+  },
+  "include": ["src", "stubs"]
+}

@@ -1,0 +1,61 @@
+{
+  "name": "@linearbits/ext-course-workbench",
+  "version": "1.0.1",
+  "description": "Course Workbench extension module for LinearBits built on @linearbits/sdk.",
+  "license": "AGPL-3.0-or-later",
+  "author": "Ahmed Abdelmaaboud",
+  "homepage": "https://github.com/LinearBits/linear-extensions/tree/main/modules/course-workbench#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LinearBits/linear-extensions.git",
+    "directory": "modules/course-workbench"
+  },
+  "bugs": {
+    "url": "https://github.com/LinearBits/linear-extensions/issues"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=24.19.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "sideEffects": false,
+  "linearbits": {
+    "kind": "extension",
+    "pack": true
+  },
+  "linearPad": {
+    "pack": true
+  },
+  "main": "./dist/module.js",
+  "types": "./dist/module.d.ts",
+  "files": [
+    "LICENSE",
+    "README.md",
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/module.d.ts",
+      "import": "./dist/module.js"
+    },
+    "./erp": {
+      "types": "./dist/module.d.ts",
+      "import": "./dist/module.js"
+    }
+  },
+  "scripts": {
+    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "build": "npm run clean && tsc -p tsconfig.build.json && node ../../scripts/add-import-extensions.mjs dist",
+    "prepack": "npm run build"
+  },
+  "peerDependencies": {
+    "@linearbits/sdk": ">=1.0.0",
+    "lucide-react": "^0.456.0",
+    "react": "^18.3.1 || ^19.0.0",
+    "react-dom": "^18.3.1 || ^19.0.0"
+  }
+}

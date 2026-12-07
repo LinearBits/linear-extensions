@@ -1,10 +1,12 @@
 node_modules/
 dist/
+preview/
 release/
 artifacts/
 extensions/creators/public/icons/
 coverage/
 *.tgz
+!dev-packs/*.tgz
 *.zip
 .DS_Store
 *.tsbuildinfo
