@@ -636,9 +636,9 @@ async function lookupStatus(job) {
     const status = normalizeStatus(body);
     return withOutboxLock(async () => {
       if (!(await connectionIsCurrent(settings))) return { status: 'untracked', offline: true };
-      // The server has no record yet while a write for this job is still queued;
-      // keeping the cached 'queued' record stops the popup from contradicting the outbox.
-      if (status === 'untracked' && (await hasPendingWrite(job))) {
+      // While a write for this job is queued the server answers with what it had before it (no
+      // record, or saved under a queued applied); the cached 'queued' record matches the outbox.
+      if ((status === 'untracked' || cached?.queued === true) && (await hasPendingWrite(job))) {
         return { ...cached, offline: false, application: body.application || null };
       }
       return {

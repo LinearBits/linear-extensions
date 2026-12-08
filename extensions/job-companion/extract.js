@@ -638,18 +638,18 @@ export function extractJobPage(href, suppliedDocument) {
     if (!display) return empty;
     const unit = salaryUnit(display);
     const currency = salaryCurrency(display);
-    const amount = '(\\d[\\d,.]*\\s*[km]?)';
+    const amount = '(\\d[\\d,.]*(?:\\s*[km](?![a-z]))?)'; // k/m only as a suffix: not the "m" of "monthly" or "MXN"
     const range = display.match(
       new RegExp(
-        `${amount}\\s*(?:\\/\\s*(?:yr|year|hr|hour|mo|month|wk|week)\\b\\.?)?\\s*(?:-|–|—|to)\\s*(?:(?:USD|CAD|EUR|GBP|AUD|NZD|CHF|JPY|INR)\\s*|[$€£¥₹]\\s*)?${amount}`,
+        `${amount}\\s*(?:[$€£¥₹]\\s*)?(?:\\/\\s*(?:yr|year|hr|hour|mo|month|wk|week)\\b\\.?)?\\s*(?:-|–|—|to)\\s*(?:(?:USD|CAD|EUR|GBP|AUD|NZD|CHF|JPY|INR)\\s*|[$€£¥₹]\\s*)?${amount}`,
         'i',
       ),
     );
-    const first = display.match(new RegExp(amount, 'i'))?.[1];
-    const firstNumber = salaryNumber(first);
+    const textNumber = (raw) => salaryNumber(/^\d{1,3}(?:\.\d{3})+$/.test(raw) ? raw.replace(/\./g, '') : raw); // "€50.000" is 50,000
+    const firstNumber = textNumber(display.match(new RegExp(amount, 'i'))?.[1]);
     if (range) {
-      let lower = salaryNumber(range[1]);
-      const upper = salaryNumber(range[2]);
+      let lower = textNumber(range[1]);
+      const upper = textNumber(range[2]);
       // "$180-220K": the suffix on the upper bound applies to a bare lower bound.
       const upperSuffix = range[2].match(/[km]$/i)?.[0]?.toLowerCase();
       if (lower !== null && upperSuffix && !/[km]$/i.test(range[1]) && lower < 1000)

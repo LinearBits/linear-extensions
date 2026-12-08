@@ -188,6 +188,11 @@ func (h *Handler) handleUpsert(w http.ResponseWriter, r *http.Request) {
 		httputil.WriteErr(w, http.StatusBadRequest, "language must be at most 48 characters")
 		return
 	}
+	// Postgres text cannot hold a NUL; the insert failed and answered 500.
+	if strings.ContainsRune(takeaway+invariant+language, 0) {
+		httputil.WriteErr(w, http.StatusBadRequest, "entry text must not contain NUL characters")
+		return
+	}
 
 	entry, err := h.store.Upsert(r.Context(), profileID, UpsertInput{
 		ItemID:        itemID,

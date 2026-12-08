@@ -287,7 +287,10 @@ export function originPatterns(rawUrls) {
 }
 
 export function escapeCsvField(value) {
-  const text = String(value ?? '');
+  let text = String(value ?? '');
+  // Titles and companies come from the posting's page: a cell starting with a
+  // formula character runs as a formula when the export is opened.
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
   if (!/[",\r\n]/.test(text)) return text;
   return `"${text.replace(/"/g, '""')}"`;
 }
@@ -467,6 +470,25 @@ export function samePageSiteUrls(urls, pageUrl) {
       return false;
     }
   });
+}
+
+/** The first 50 job links that canonicalize, each as [href as sent, canonical URL]. */
+export function batchLookupUrls(urls) {
+  return (Array.isArray(urls) ? urls : [])
+    .map((u) => [String(u || ''), canonicalizeJobUrl(String(u || ''))])
+    .filter(([, canonical]) => canonical)
+    .slice(0, 50);
+}
+
+/**
+ * Callers look a link up by the href they sent: `www.`, a trailing slash or a
+ * tracking parameter made the canonical key miss on LinkedIn and Indeed.
+ */
+export function withSentUrlKeys(statuses, pairs) {
+  for (const [raw, canonical] of pairs) {
+    if (statuses[canonical] && !statuses[raw]) statuses[raw] = statuses[canonical];
+  }
+  return statuses;
 }
 
 export function escapeOmniboxXml(str) {

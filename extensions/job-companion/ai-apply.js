@@ -1449,20 +1449,20 @@ export function createAiApplyRunner(deps = {}) {
   async function snapshotRun(runId) {
     const cleanId = String(runId || '').trim();
     if (!cleanId || !api.scripting?.executeScript) return null;
-    let tabId = 0;
-    if (current && current.runId === cleanId && current.tabId) {
-      tabId = current.tabId;
-    } else {
+    // A tab id outlives its run (the user browses on, a restart reuses it): read only the run's sites.
+    let target = current?.runId === cleanId && current.tabId ? current : null;
+    if (!target) {
       const state = await readState();
-      const target = aiApplyIsRecord(state.needsUser)
+      target = aiApplyIsRecord(state.needsUser)
         ? state.needsUser[`${AI_APPLY_NOTIFICATION_PREFIX}${cleanId}`]
         : null;
-      tabId = target?.tabId || 0;
     }
+    const tabId = target?.tabId || 0;
     if (!tabId) return null;
     try {
       const tab = await api.tabs.get(tabId);
-      if (!aiApplyHttpsUrl(tab?.url)) return null;
+      const url = aiApplyHttpsUrl(tab?.url);
+      if (!url || !new Set(target.allowedOrigins).has(url.origin)) return null;
       const results = await api.scripting.executeScript({
         target: { tabId },
         func: aiApplyPageAction,

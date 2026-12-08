@@ -1,5 +1,6 @@
 import { canonicalizeJobUrl, detectAts, fingerprintJob } from './extract.js';
 import {
+  batchLookupUrls,
   boundedStringList,
   boundedText,
   bytesToBase64,
@@ -14,6 +15,7 @@ import {
   shortHash,
   uniqueId,
   validLifecycleStatus,
+  withSentUrlKeys,
 } from './background-helpers.js';
 
 export function createBackgroundFeatures(deps) {
@@ -1011,10 +1013,8 @@ export function createBackgroundFeatures(deps) {
   }
 
   async function batchStatusLookup(urls = []) {
-    const cleanUrls = (Array.isArray(urls) ? urls : [])
-      .map((u) => canonicalizeJobUrl(String(u || '')))
-      .filter(Boolean)
-      .slice(0, 50);
+    const pairs = batchLookupUrls(urls);
+    const cleanUrls = pairs.map(([, canonical]) => canonical);
     const statuses = {};
     const settings = await getSettings();
     const cache = await readStatusCache();
@@ -1061,7 +1061,7 @@ export function createBackgroundFeatures(deps) {
         // Offline cache still serves feed duplicate badges.
       }
     }
-    return statuses;
+    return withSentUrlKeys(statuses, pairs);
   }
 
   async function scanFeedCardsInActiveTab() {

@@ -406,7 +406,7 @@ export function createAiApplyTransport({
       await writeState({
         needsUser: Object.fromEntries([
           ...entries,
-          [id, { tabId: ctx.tabId, windowId: ctx.windowId || 0 }],
+          [id, { tabId: ctx.tabId, windowId: ctx.windowId || 0, allowedOrigins: [...(ctx.allowedOrigins || [])] }],
         ]),
       });
       await api.notifications?.create?.(id, {

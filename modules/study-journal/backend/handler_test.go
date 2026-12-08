@@ -153,3 +153,15 @@ func TestStudyJournalHonorsAuthAndFeatureGate(t *testing.T) {
 		t.Fatal("expected worker tick on startup")
 	}
 }
+
+func TestStudyJournalRejectsNulText(t *testing.T) {
+	h := NewHandler(NewMemoryStore(), fakeAuth{viewer: &extcontract.Viewer{ID: "learner-1"}}, &fakeBus{}, func(context.Context, string) bool {
+		return true
+	})
+	rec := serveRequest(h, http.MethodPut, "/api/ext/study-journal/entries/two-sum", map[string]string{
+		"takeaway": "a\x00b",
+	})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for a NUL in the takeaway, got %d", rec.Code)
+	}
+}

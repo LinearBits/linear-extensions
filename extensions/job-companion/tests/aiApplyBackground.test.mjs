@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import vm from 'node:vm';
+import { createAiApplyTransport } from '../ai-apply-helpers.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const popupSender = { id: 'linear-job-extension', url: 'chrome-extension://linear-job-extension/popup.html' };
@@ -197,6 +198,11 @@ test('bridge:focusRunTab activates a saved blocker tab and window when available
         enabled: true,
         needsUser: {
           'linear-job-ai-apply-run-99': { tabId: 42, windowId: 7 },
+          'linear-job-ai-apply-run-77': {
+            tabId: 43,
+            windowId: 7,
+            allowedOrigins: ['https://jobs.example.com'],
+          },
         },
       },
     },
@@ -238,6 +244,56 @@ test('bridge:focusRunTab activates a saved blocker tab and window when available
   const missingSnap = await mock.send({ action: 'bridge:getRunSnapshot', runId: 'missing' }, bridgeSender);
   assert.equal(missingSnap.ok, true);
   assert.equal(missingSnap.snapshot, null);
+
+  // A handed-off tab is only read while it still shows the run's own site.
+  const tabUrls = { 42: 'https://mail.example.com/inbox', 43: 'https://mail.example.com/inbox' };
+  const scripted = [];
+  mock.chrome.tabs.get = async (tabId) => ({ id: tabId, url: tabUrls[tabId] });
+  mock.chrome.scripting = {
+    executeScript: async ({ target }) => {
+      scripted.push(target.tabId);
+      return [{ result: { url: tabUrls[target.tabId], fields: [] } }];
+    },
+  };
+  for (const runId of ['run-99', 'run-77']) {
+    const stale = await mock.send({ action: 'bridge:getRunSnapshot', runId }, bridgeSender);
+    assert.equal(stale.snapshot, null, runId);
+  }
+  assert.deepEqual(scripted, []);
+  tabUrls[43] = 'https://jobs.example.com/apply/1';
+  const live = await mock.send({ action: 'bridge:getRunSnapshot', runId: 'run-77' }, bridgeSender);
+  assert.equal(live.snapshot?.url, 'https://jobs.example.com/apply/1');
+  assert.deepEqual(scripted, [43]);
+});
+
+test('a handed-off run records the sites it was allowed on for later snapshots', async () => {
+  const state = {};
+  const transport = createAiApplyTransport({
+    api: { tabs: { update: async () => ({}) }, notifications: { create: async () => {} } },
+    timing: { heartbeatMs: 60_000 },
+    now: () => Date.now(),
+    sleep: async () => {},
+    getSettings: async () => ({}),
+    readState: async () => state,
+    writeState: async (patch) => Object.assign(state, patch),
+    runnerId: async () => 'runner-1',
+    onSubmitted() {},
+  });
+  const ctx = {
+    runId: 'run-7',
+    tabId: 43,
+    windowId: 7,
+    finished: true,
+    startedAt: Date.now(),
+    packet: { job: {} },
+    allowedOrigins: new Set(['https://jobs.example.com']),
+  };
+  await assert.rejects(transport.handOff(ctx, 'blocked', 'captcha', 'Needs you'), /handoff/);
+  assert.deepEqual(state.needsUser['linear-job-ai-apply-run-7'], {
+    tabId: 43,
+    windowId: 7,
+    allowedOrigins: ['https://jobs.example.com'],
+  });
 });
 
 test('refuses to enable AI Apply runner when status reports entitled false', async (t) => {
