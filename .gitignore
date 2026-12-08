@@ -1,6 +1,6 @@
 node_modules/
 dist/
-preview/
+/preview/
 release/
 artifacts/
 extensions/creators/public/icons/
