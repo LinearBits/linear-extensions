@@ -1,13 +1,17 @@
 import type { Dispatch, SetStateAction } from 'react';
 import {
+  Bookmark,
   BookmarkPlus,
   Check,
   ChevronLeft,
   ChevronRight,
   Copy,
   Edit3,
+  ListTree,
   Plus,
   RotateCcw,
+  Sliders,
+  Sparkles,
   X,
 } from 'lucide-react';
 import {
@@ -24,6 +28,64 @@ import type {
   YouTubeScriptBookmark,
   YouTubeScriptRetake,
 } from './types';
+
+export function TeleprompterDrawerTabs({
+  showSettingsDrawer,
+  showAuditDrawer,
+  showBookmarksDrawer,
+  showRetakesDrawer,
+  redlineCount,
+  bookmarksCount,
+  retakesCount,
+  onToggleDrawer,
+}: {
+  showSettingsDrawer: boolean;
+  showAuditDrawer: boolean;
+  showBookmarksDrawer: boolean;
+  showRetakesDrawer: boolean;
+  redlineCount: number;
+  bookmarksCount: number;
+  retakesCount: number;
+  onToggleDrawer: (drawer: 'settings' | 'bookmarks' | 'retakes' | 'audit') => void;
+}) {
+  return (
+    <div
+      className="yt-tp-unified-drawer-tabs"
+      role="navigation"
+      aria-label="Teleprompter studio drawer sections"
+      data-testid="tp-unified-drawer-tabs"
+    >
+      <button
+        type="button"
+        className={`yt-tp-unified-tab ${showSettingsDrawer ? 'is-active' : ''}`}
+        onClick={() => onToggleDrawer('settings')}
+      >
+        <Sliders size={12} /> Studio Deck
+      </button>
+      <button
+        type="button"
+        className={`yt-tp-unified-tab ${showAuditDrawer ? 'is-active' : ''}`}
+        onClick={() => onToggleDrawer('audit')}
+      >
+        <Sparkles size={12} /> Redlines ({redlineCount})
+      </button>
+      <button
+        type="button"
+        className={`yt-tp-unified-tab ${showBookmarksDrawer ? 'is-active' : ''}`}
+        onClick={() => onToggleDrawer('bookmarks')}
+      >
+        <Bookmark size={12} /> Bookmarks ({bookmarksCount})
+      </button>
+      <button
+        type="button"
+        className={`yt-tp-unified-tab ${showRetakesDrawer ? 'is-active' : ''}`}
+        onClick={() => onToggleDrawer('retakes')}
+      >
+        <ListTree size={12} /> Retakes ({retakesCount})
+      </button>
+    </div>
+  );
+}
 
 export interface TeleprompterReviewDrawersProps {
   showBookmarksDrawer: boolean;

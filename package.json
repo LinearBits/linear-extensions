@@ -36,6 +36,7 @@
     "pack:tarballs": "node scripts/pack-tarballs.mjs"
   },
   "devDependencies": {
+    "@linearbits/arch-tools": "file:dev-packs/linearbits-arch-tools-1.0.1.tgz",
     "@linearbits/design": "file:dev-packs/linearbits-design-1.0.1.tgz",
     "@linearbits/runtime": "file:dev-packs/linearbits-runtime-0.2.2.tgz",
     "@linearbits/sdk": "file:dev-packs/linearbits-sdk-1.0.1.tgz",

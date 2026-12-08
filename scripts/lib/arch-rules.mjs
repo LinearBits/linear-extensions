@@ -8,10 +8,7 @@ export const HOST_IMPORT_PREFIXES = ['@/', '@erp/', '@job/', '@linearbits/web'];
 /** Shrink-only baselines for legacy >600 LOC files; lower or delete as files shrink. */
 export const FILE_SIZE_RATCHETS = {
   'extensions/creators/public/background.js': 1300,
-  'extensions/creators/src/dock/Dock.tsx': 946,
-  'extensions/creators/src/dock/DockTrays.tsx': 1091,
   'extensions/creators/src/teleprompter/TeleprompterHeaderBar.tsx': 690,
-  'extensions/creators/src/teleprompter/TeleprompterModal.tsx': 1619,
   'extensions/creators/src/teleprompter/TeleprompterStudioDeck.tsx': 700,
   'extensions/creators/src/teleprompter/TeleprompterViewport.tsx': 711,
   'extensions/creators/src/teleprompter/promptTranscript.ts': 908,
@@ -33,16 +30,13 @@ export const FILE_SIZE_RATCHETS = {
   'extensions/job-companion/popup-track.js': 1319,
   'extensions/job-companion/popup.js': 1698,
   'extensions/job-companion/tests/aiApplyRunner.test.ts': 2475,
-  'extensions/job-companion/tests/background.test.mjs': 1769,
   'extensions/job-companion/tests/browser/realChrome.e2e.mjs': 1834,
-  'extensions/job-companion/tests/extract.test.mjs': 1156,
   'extensions/job-companion/tests/fill.test.mjs': 900,
   'extensions/job-companion/tests/popup.test.mjs': 1498,
   'extensions/job-companion/tests/sender-auth.test.mjs': 669,
   'modules/course-workbench/src/index.test.tsx': 1049,
   'modules/study-journal/src/index.test.tsx': 1053,
   'packages/recording-tools/src/RecordingTools.test.tsx': 1026,
-  'packages/recording-tools/src/RecordingTools.tsx': 1903,
   'packages/recording-tools/src/tools/RecordingDeckTabs.tsx': 693,
 };
 

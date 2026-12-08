@@ -21,6 +21,7 @@ import {
   ZoomIn,
   type LucideIcon,
 } from 'lucide-react';
+import type { CSSProperties } from 'react';
 import type { RecordingTool } from '@linearbits/recording-tools';
 import type { TeleprompterSettings } from './types';
 
@@ -243,4 +244,25 @@ export function splitBionicWord(word: string): [string, string] {
 
 export function isNumberOrComplexityToken(word: string): boolean {
   return /\d/.test(word) || /^O\([^)]+\)/i.test(word);
+}
+
+/** Builds viewport font, spacing, casing, alignment, and mirror transform CSS styles. */
+export function buildPrompterTransformStyle(
+  settings: TeleprompterSettings,
+  compactControls: boolean,
+): CSSProperties {
+  return {
+    transform:
+      `${settings.mirrorX ? 'scaleX(-1)' : ''} ${settings.mirrorY ? 'scaleY(-1)' : ''}`.trim() ||
+      undefined,
+    fontSize: compactControls
+      ? `min(${settings.fontSize}px, 5.4cqi)`
+      : `min(${settings.fontSize}px, 8vw)`,
+    lineHeight: settings.lineHeight,
+    textTransform: settings.uppercase ? 'uppercase' : 'none',
+    fontFamily: FONT_FAMILY_MAP[settings.fontFamily ?? 'sans'],
+    fontWeight: FONT_WEIGHT_MAP[settings.fontWeight ?? 'medium'],
+    letterSpacing: LETTER_SPACING_MAP[settings.letterSpacing ?? 'normal'],
+    textAlign: settings.textAlign ?? 'left',
+  };
 }
